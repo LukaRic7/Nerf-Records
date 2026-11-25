@@ -9,9 +9,9 @@ const { addDatabaseFooter } = require('./utils/database_footer.js');
 
 const REFRESH_COMMAND_USER_ID = '1212173699281592360';
 const WHITELISTED_USER_IDS = [
-    '1212173699281592360', // Luka - Me xd
-    '542648116315291648',  // Wilhelm
-    '821629433601327104',  // Freyja
+    '1212173699281592360', // Luka
+    '542648116315291648',  // Wilh
+    '821629433601327104',  // Frey
 ]
 
 // Create the client instance
@@ -42,6 +42,14 @@ client.on('interactionCreate', async (interaction) => {
     const username = interaction.user.username;
     const stringCommand = `/${interaction.commandName} ${optionValues}`;
     console.log(`[Commands] "${username}" => "${stringCommand}"`);
+
+    if (!WHITELISTED_USER_IDS.includes(interaction.user.id)) {
+        const embed = new EmbedBuilder()
+            .setColor(0xff0000)
+            .setDescription('You are not internally whitelisted to use this bot.');
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        return;
+    }
 
     // Grab the command data from the collection
     const command = interaction.client.commands.get(interaction.commandName);
