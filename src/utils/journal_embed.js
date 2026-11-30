@@ -69,20 +69,43 @@ async function createJournalEmbed(db, player, identifier) {
         .setTimestamp(new Date())
         .addFields(
             {
-                name: '🔪  Kills',
+                name: '🔪  All-time Kills',
                 value: rankValue(leaderboard?.kills_rank, leaderboard?.kills, 'Kills'),
                 inline: true
             },
             {
-                name: '🪹  Nests',
+                name: '🪹  All-time Nests',
                 value: rankValue(leaderboard?.nesting_rank, leaderboard?.babies, 'Babies'),
                 inline: true
             },
             {
-                name: '⏱️ Playtime',
+                name: '⏱️ All-time Playtime',
                 value: rankValue(
                     leaderboard?.playtime_rank,
                     leaderboard ? Math.floor(leaderboard.playtime_minutes / 60) : 0,
+                    'Hours'
+                ),
+                inline: true
+            },
+            {
+                name: '🔪  Monthly Kills',
+                value: rankValue(
+                    leaderboard?.monthly_kills_rank, leaderboard?.monthly_kills, 'Kills'
+                ),
+                inline: true
+            },
+            {
+                name: '🪹  Weekly Nests',
+                value: rankValue(
+                    leaderboard?.weekly_nesting_rank, leaderboard?.weekly_babies, 'Babies'
+                ),
+                inline: true
+            },
+            {
+                name: '⏱️ Weekly Playtime',
+                value: rankValue(
+                    leaderboard?.weekly_playtime_rank,
+                    leaderboard ? Math.floor(leaderboard.weekly_playtime_minutes / 60) : 0,
                     'Hours'
                 ),
                 inline: true

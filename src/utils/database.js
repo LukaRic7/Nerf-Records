@@ -34,6 +34,9 @@ class DatabaseManager {
                 kills_updated_at TEXT,
                 nesting_updated_at TEXT,
                 playtime_updated_at TEXT,
+                monthly_kills_updated_at TEXT,
+                weekly_nesting_updated_at TEXT,
+                weekly_playtime_updated_at TEXT,
                 meat_updated_at TEXT,
                 bones_updated_at TEXT
             );
@@ -118,6 +121,23 @@ class DatabaseManager {
                 kills_rank INTEGER,
                 nesting_rank INTEGER,
                 playtime_rank INTEGER,
+                monthly_kills INTEGER NOT NULL DEFAULT 0
+                    CHECK (monthly_kills >= 0),
+                monthly_deaths INTEGER NOT NULL DEFAULT 0
+                    CHECK (monthly_deaths >= 0),
+                monthly_favorite_dino TEXT,
+                monthly_kills_rank INTEGER,
+                weekly_babies INTEGER NOT NULL DEFAULT 0
+                    CHECK (weekly_babies >= 0),
+                weekly_nest_points INTEGER NOT NULL DEFAULT 0
+                    CHECK (weekly_nest_points >= 0),
+                weekly_most_nested_dino TEXT,
+                weekly_most_nested_count INTEGER NOT NULL DEFAULT 0
+                    CHECK (weekly_most_nested_count >= 0),
+                weekly_nesting_rank INTEGER,
+                weekly_playtime_minutes INTEGER NOT NULL DEFAULT 0
+                    CHECK (weekly_playtime_minutes >= 0),
+                weekly_playtime_rank INTEGER,
                 meat_rank INTEGER,
                 bones_rank INTEGER,
                 
@@ -177,17 +197,36 @@ class DatabaseManager {
         }
 
         const leaderboardColumns = await this.db.all('PRAGMA table_info(leaderboard)');
-        for (const column of [
-            'kills_rank', 'nesting_rank', 'playtime_rank', 'meat_rank', 'bones_rank'
-        ]) {
+        const leaderboardMigrations = {
+            kills_rank: 'INTEGER',
+            nesting_rank: 'INTEGER',
+            playtime_rank: 'INTEGER',
+            monthly_kills: 'INTEGER NOT NULL DEFAULT 0 CHECK (monthly_kills >= 0)',
+            monthly_deaths: 'INTEGER NOT NULL DEFAULT 0 CHECK (monthly_deaths >= 0)',
+            monthly_favorite_dino: 'TEXT',
+            monthly_kills_rank: 'INTEGER',
+            weekly_babies: 'INTEGER NOT NULL DEFAULT 0 CHECK (weekly_babies >= 0)',
+            weekly_nest_points: 'INTEGER NOT NULL DEFAULT 0 CHECK (weekly_nest_points >= 0)',
+            weekly_most_nested_dino: 'TEXT',
+            weekly_most_nested_count: 'INTEGER NOT NULL DEFAULT 0 '
+                + 'CHECK (weekly_most_nested_count >= 0)',
+            weekly_nesting_rank: 'INTEGER',
+            weekly_playtime_minutes: 'INTEGER NOT NULL DEFAULT 0 '
+                + 'CHECK (weekly_playtime_minutes >= 0)',
+            weekly_playtime_rank: 'INTEGER',
+            meat_rank: 'INTEGER',
+            bones_rank: 'INTEGER'
+        };
+        for (const [column, definition] of Object.entries(leaderboardMigrations)) {
             if (!leaderboardColumns.some(existing => existing.name === column)) {
-                await this.db.exec(`ALTER TABLE leaderboard ADD COLUMN ${column} INTEGER`);
+                await this.db.exec(`ALTER TABLE leaderboard ADD COLUMN ${column} ${definition}`);
             }
         }
         const metadataColumns = await this.db.all('PRAGMA table_info(metadata)');
         for (const column of [
             'kills_updated_at', 'nesting_updated_at', 'playtime_updated_at',
-            'meat_updated_at', 'bones_updated_at'
+            'monthly_kills_updated_at', 'weekly_nesting_updated_at',
+            'weekly_playtime_updated_at', 'meat_updated_at', 'bones_updated_at'
         ]) {
             if (!metadataColumns.some(existing => existing.name === column)) {
                 await this.db.exec(`ALTER TABLE metadata ADD COLUMN ${column} TEXT`);
@@ -259,7 +298,11 @@ class DatabaseManager {
         const allowed = [
             'discord_id', 'bones', 'meat', 'kills', 'deaths', 'favorite_dino', 'babies',
             'nest_points', 'most_nested_dino', 'most_nested_count', 'playtime_minutes',
-            'kills_rank', 'nesting_rank', 'playtime_rank', 'meat_rank', 'bones_rank'
+            'kills_rank', 'nesting_rank', 'playtime_rank', 'monthly_kills',
+            'monthly_deaths', 'monthly_favorite_dino', 'monthly_kills_rank',
+            'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
+            'weekly_most_nested_count', 'weekly_nesting_rank', 'weekly_playtime_minutes',
+            'weekly_playtime_rank', 'meat_rank', 'bones_rank'
         ];
 
         const supplied = allowed.filter(key => Object.prototype.hasOwnProperty.call(fields, key));
@@ -434,7 +477,7 @@ class DatabaseManager {
                 ) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(steam_id) DO UPDATE SET
                     steam_name = excluded.steam_name,
-                    discord_id = COALESCE(excluded.discord_id, players.discord_id),
+                    discord_id = COALESCE(NULLIF(TRIM(excluded.discord_id), ''), players.discord_id),
                     discord_name = COALESCE(excluded.discord_name, players.discord_name),
                     discord_avatar_url = COALESCE(
                         excluded.discord_avatar_url, players.discord_avatar_url
@@ -445,10 +488,17 @@ class DatabaseManager {
                     if (!player.steam_id || !player.steam_name) {
                         throw new Error('Each player requires steam_id and steam_name');
                     }
+                    const discordId = player.discord_id == null
+                        ? null
+                        : String(player.discord_id).trim();
+                    const persistentDiscordId = discordId
+                        && !['none', 'null', 'undefined'].includes(discordId.toLowerCase())
+                        ? discordId
+                        : null;
                     try {
                         await playerStatement.run(
                             String(player.steam_id), player.steam_name,
-                            player.discord_id ?? null, player.discord_name ?? null,
+                            persistentDiscordId, player.discord_name ?? null,
                             player.discord_avatar_url ?? null
                         );
                     } catch (error) {
@@ -781,7 +831,10 @@ class DatabaseManager {
                 'steam_id', 'discord_id', 'bones', 'meat', 'kills', 'deaths', 'favorite_dino',
                 'babies', 'nest_points', 'most_nested_dino', 'most_nested_count',
                 'playtime_minutes', 'kills_rank', 'nesting_rank', 'playtime_rank', 'meat_rank',
-                'bones_rank',
+                'monthly_kills', 'monthly_deaths', 'monthly_favorite_dino',
+                'monthly_kills_rank', 'weekly_babies', 'weekly_nest_points',
+                'weekly_most_nested_dino', 'weekly_most_nested_count', 'weekly_nesting_rank',
+                'weekly_playtime_minutes', 'weekly_playtime_rank', 'bones_rank',
             ]
         };
     
@@ -824,7 +877,8 @@ class DatabaseManager {
     async getMetadata() {
         return this.db.get(`
             SELECT player_count, leaderboard_updated_at, kills_updated_at, nesting_updated_at,
-                playtime_updated_at, meat_updated_at, bones_updated_at
+                playtime_updated_at, monthly_kills_updated_at, weekly_nesting_updated_at,
+                weekly_playtime_updated_at, meat_updated_at, bones_updated_at
             FROM metadata WHERE id = 1
         `);
     }
@@ -839,6 +893,9 @@ class DatabaseManager {
             kills: 'kills_updated_at',
             nesting: 'nesting_updated_at',
             playtime: 'playtime_updated_at',
+            monthly_kills: 'monthly_kills_updated_at',
+            weekly_nesting: 'weekly_nesting_updated_at',
+            weekly_playtime: 'weekly_playtime_updated_at',
             meat: 'meat_updated_at',
             bones: 'bones_updated_at'
         };
@@ -858,6 +915,9 @@ class DatabaseManager {
             kills: 'kills_updated_at',
             nesting: 'nesting_updated_at',
             playtime: 'playtime_updated_at',
+            monthly_kills: 'monthly_kills_updated_at',
+            weekly_nesting: 'weekly_nesting_updated_at',
+            weekly_playtime: 'weekly_playtime_updated_at',
             meat: 'meat_updated_at',
             bones: 'bones_updated_at'
         };

@@ -9,7 +9,7 @@ const { addDatabaseFooter } = require('./utils/database_footer.js');
 
 const REFRESH_COMMAND_USER_ID = '1212173699281592360';
 const WHITELISTED_USER_IDS = [
-    '1212173699281592360', // Luka
+    '121217369928159236', // Luka 0
     '542648116315291648',  // Wilh
     '821629433601327104',  // Frey
 ]

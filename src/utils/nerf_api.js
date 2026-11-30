@@ -6,11 +6,20 @@ const SOURCES = [
     { key: 'kills', path: `api/leaderboards/kills/?type=all_time&limit=${LEADERBOARD_LIMIT}` },
     { key: 'nesting', path: `api/leaderboards/nesting/?type=all_time&limit=${LEADERBOARD_LIMIT}` },
     { key: 'playtime', path: `api/leaderboards/playtime?type=all_time&limit=${LEADERBOARD_LIMIT}` },
+    { key: 'monthly_kills', path: `api/leaderboards/kills?type=monthly&limit=${LEADERBOARD_LIMIT}` },
+    { key: 'weekly_nesting', path: `api/leaderboards/nesting?type=weekly&limit=${LEADERBOARD_LIMIT}` },
+    { key: 'weekly_playtime', path: `api/leaderboards/playtime?type=weekly&limit=${LEADERBOARD_LIMIT}` },
     { key: 'meat', path: `api/leaderboards/meat?limit=${LEADERBOARD_LIMIT}` },
     { key: 'bones', path: `api/leaderboards/bones?limit=${LEADERBOARD_LIMIT}` }
 ];
 
 let refreshInProgress = null;
+
+function normalizeId(value) {
+    if (value === null || value === undefined) return null;
+    const id = String(value).trim();
+    return !id || ['none', 'null', 'undefined'].includes(id.toLowerCase()) ? null : id;
+}
 
 function getDiscordIdFromAvatar(avatarUrl) {
     if (typeof avatarUrl !== 'string') return null;
@@ -87,8 +96,8 @@ async function refreshLeaderboards(db, sources) {
         if (source.key !== 'meat' && source.key !== 'bones') continue;
         for (const row of rows) {
             const discordName = row.playerName;
-            if (!row.discordId || !discordName) continue;
-            const discordId = String(row.discordId);
+            const discordId = normalizeId(row.discordId);
+            if (!discordId || !discordName) continue;
             const player = discordPlayers.get(discordId) ?? {};
             player.discord_id = discordId;
             player.discord_name = discordName;
@@ -104,13 +113,13 @@ async function refreshLeaderboards(db, sources) {
         for (const row of rows) {
             if (source.key === 'meat' || source.key === 'bones') continue;
             const steamName = row.playerName;
-            if (!row.steamId || !steamName) {
+            const steamId = normalizeId(row.steamId);
+            if (!steamId || !steamName) {
                 throw new Error(`${source.key} leaderboard contains a row without Steam identity`);
             }
 
-            const steamId = String(row.steamId);
             const avatarUrl = row.discordAvatar ?? null;
-            const discordId = (row.discordId && String(row.discordId)) || getDiscordIdFromAvatar(avatarUrl);
+            const discordId = normalizeId(row.discordId) || getDiscordIdFromAvatar(avatarUrl);
             const discord = discordId ? discordPlayers.get(discordId) : null;
             const player = players.get(steamId) ?? { steam_id: steamId };
             if (!player.steam_name || source.key === 'kills') {
@@ -142,6 +151,25 @@ async function refreshLeaderboards(db, sources) {
                     entry.playtime_minutes = numericValue(row.totalMinutes, 'playtime');
                     entry.playtime_rank = numericValue(row.rank, 'playtime rank');
                     break;
+                case 'monthly_kills':
+                    entry.monthly_kills = numericValue(row.kills, 'monthly kills');
+                    entry.monthly_deaths = numericValue(row.deaths, 'monthly deaths');
+                    entry.monthly_favorite_dino = row.favoriteDino ?? null;
+                    entry.monthly_kills_rank = numericValue(row.rank, 'monthly kills rank');
+                    break;
+                case 'weekly_nesting':
+                    entry.weekly_babies = numericValue(row.babies, 'weekly babies');
+                    entry.weekly_nest_points = numericValue(row.points, 'weekly nest points');
+                    entry.weekly_most_nested_dino = row.mostNestedDino ?? null;
+                    entry.weekly_most_nested_count = numericValue(
+                        row.mostNestedCount ?? 0, 'weekly most nested count'
+                    );
+                    entry.weekly_nesting_rank = numericValue(row.rank, 'weekly nesting rank');
+                    break;
+                case 'weekly_playtime':
+                    entry.weekly_playtime_minutes = numericValue(row.totalMinutes, 'weekly playtime');
+                    entry.weekly_playtime_rank = numericValue(row.rank, 'weekly playtime rank');
+                    break;
             }
             leaderboard.set(steamId, entry);
         }
@@ -158,7 +186,7 @@ async function refreshLeaderboards(db, sources) {
     for (const { source, rows } of successful) {
         if (source.key !== 'meat' && source.key !== 'bones') continue;
         for (const row of rows) {
-            const discordId = String(row.discordId ?? '');
+            const discordId = normalizeId(row.discordId);
             const steamId = steamIdByDiscordId.get(discordId);
             if (!steamId) continue;
 
