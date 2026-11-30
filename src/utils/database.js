@@ -589,6 +589,29 @@ class DatabaseManager {
         `, [value, value, value, value, value, value, value]);
     }
 
+    async getPlayersByIdentifier(identifier) {
+        if (typeof identifier !== 'string' || !identifier.trim()) {
+            throw new Error('player identifier is required');
+        }
+        const value = identifier.trim();
+        const byId = await this.db.all(`
+            SELECT p.*, COALESCE(l.playtime_minutes, 0) AS playtime_minutes
+            FROM players p
+            LEFT JOIN leaderboard l ON l.steam_id = p.steam_id
+            WHERE p.steam_id = ? OR p.discord_id = ?
+        `, [value, value]);
+        if (byId.length > 0) return byId;
+
+        return this.db.all(`
+            SELECT p.*, COALESCE(l.playtime_minutes, 0) AS playtime_minutes
+            FROM players p
+            LEFT JOIN leaderboard l ON l.steam_id = p.steam_id
+            WHERE p.steam_name = ? COLLATE NOCASE
+                OR p.discord_name = ? COLLATE NOCASE
+            ORDER BY p.steam_name COLLATE NOCASE, p.steam_id
+        `, [value, value]);
+    }
+
     async getPlayersByDiscordIds(discordIds) {
         if (!Array.isArray(discordIds)) {
             throw new Error('discordIds must be an array');
@@ -614,9 +637,11 @@ class DatabaseManager {
         if (!query) return [];
 
         const rows = await this.db.all(`
-            SELECT steam_id, steam_name, discord_id, discord_name
-            FROM players
-            WHERE TRIM(steam_name) <> ''
+            SELECT p.steam_id, p.steam_name, p.discord_id, p.discord_name,
+                COALESCE(l.playtime_minutes, 0) AS playtime_minutes
+            FROM players p
+            LEFT JOIN leaderboard l ON l.steam_id = p.steam_id
+            WHERE TRIM(p.steam_name) <> ''
         `);
 
         const distance = (left, right) => {

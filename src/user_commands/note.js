@@ -17,11 +17,14 @@ function formatPlayerButtonLabel(player) {
         ? `${discordName.slice(0, 23)}...`
         : discordName;
     const prefix = `D: ${shortenedDiscordName} | S: `;
-    const availableSteamNameLength = 80 - prefix.length;
+    const totalPlaytimeHours = Math.floor(Number(player.playtime_minutes ?? 0) / 60)
+        .toLocaleString('en-US');
+    const playtimeSuffix = ` | PT: ${totalPlaytimeHours}h`;
+    const availableSteamNameLength = 80 - prefix.length - playtimeSuffix.length;
     const steamName = player.steam_name.length > availableSteamNameLength
         ? `${player.steam_name.slice(0, availableSteamNameLength - 3)}...`
         : player.steam_name;
-    return `${prefix}${steamName}`;
+    return `${prefix}${steamName}${playtimeSuffix}`;
 }
 
 async function addAndShowJournal(interaction, db, player, playerName, note, isGood) {
@@ -94,37 +97,54 @@ module.exports = {
         const playerName = interaction.options.getString('player_name', true).trim();
         const note = interaction.options.getString('note', true);
         const isGood = interaction.options.getBoolean('is_good', true);
-        const player = await db.getPlayerByIdentifier(playerName);
-        if (player) {
-            await addAndShowJournal(interaction, db, player, playerName, note, isGood);
+        const exactMatches = await db.getPlayersByIdentifier(playerName);
+        if (exactMatches.length === 1) {
+            await addAndShowJournal(interaction, db, exactMatches[0], playerName, note, isGood);
             return;
         }
 
-        const suggestions = await db.getPlayerSuggestions(playerName);
+        const hasMultipleMatches = exactMatches.length > 1;
+        const suggestions = hasMultipleMatches
+            ? exactMatches
+            : await db.getPlayerSuggestions(playerName);
+        const displayedSuggestions = suggestions.slice(0, hasMultipleMatches ? 20 : 5);
         const warning = new EmbedBuilder()
             .setColor(0xffa500)
-            .setTitle('Player not found in the Nerf database')
+            .setTitle(hasMultipleMatches
+                ? 'Multiple players matched'
+                : 'Player not found in the Nerf database')
             .setDescription(
                 `The note you entered:\n> ${note.replace(/[\r\n]/g, ' ')}\n\n`
-                + (suggestions.length
+                + (hasMultipleMatches
+                    ? 'Choose the correct player below to add the note to their journal.'
+                    : suggestions.length
                     ? 'Choose a suggested player to add the note to them, or enter it for '
                         + 'the unmatched name.'
                     : 'Would you still like to enter this note for the unmatched name?')
+                + (suggestions.length > displayedSuggestions.length
+                    ? '\n\nToo many exact matches to display. Search by Steam ID or Discord ID '
+                        + 'to narrow the results.'
+                    : '')
             );
-        const suggestionRows = suggestions.length
-            ? [new ActionRowBuilder().addComponents(...suggestions.map((candidate, index) => {
-                return new ButtonBuilder()
-                    .setCustomId(`note-player:${interaction.id}:${index}`)
-                    .setLabel(formatPlayerButtonLabel(candidate))
-                    .setStyle(ButtonStyle.Primary);
-            }))]
-            : [];
-        const actionRow = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId(`note-continue:${interaction.id}`)
-                .setLabel('Yes, enter note')
-                .setStyle(ButtonStyle.Success)
-        );
+        const suggestionRows = [];
+        for (let index = 0; index < displayedSuggestions.length; index += 5) {
+            suggestionRows.push(new ActionRowBuilder().addComponents(
+                ...displayedSuggestions.slice(index, index + 5).map((candidate, offset) =>
+                    new ButtonBuilder()
+                        .setCustomId(`note-player:${interaction.id}:${index + offset}`)
+                        .setLabel(formatPlayerButtonLabel(candidate))
+                        .setStyle(ButtonStyle.Primary)
+                )
+            ));
+        }
+        const actionRows = hasMultipleMatches
+            ? []
+            : [new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId(`note-continue:${interaction.id}`)
+                    .setLabel('Yes, enter note')
+                    .setStyle(ButtonStyle.Success)
+            )];
         const abortRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`note-abort:${interaction.id}`)
@@ -133,7 +153,7 @@ module.exports = {
         );
         await interaction.editReply({
             embeds: [await addDatabaseFooter(warning, db)],
-            components: [...suggestionRows, actionRow, abortRow],
+            components: [...suggestionRows, ...actionRows, abortRow],
             flags: MessageFlags.Ephemeral
         });
 
