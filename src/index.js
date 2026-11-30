@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, Collection, MessageFlags, EmbedBuilder, ChannelType } = require('discord.js');
+const { Client, GatewayIntentBits, Collection, MessageFlags, EmbedBuilder } = require('discord.js');
 const fs = require('node:fs');
 const path = require('path');
  
@@ -9,7 +9,7 @@ const { addDatabaseFooter } = require('./utils/database_footer.js');
 
 const REFRESH_COMMAND_USER_ID = '1212173699281592360';
 const WHITELISTED_USER_IDS = [
-    '121217369928159236', // Luka 0
+    '1212173699281592360', // Luka
     '542648116315291648',  // Wilh
     '821629433601327104',  // Frey
 ]
@@ -43,19 +43,32 @@ client.on('interactionCreate', async (interaction) => {
     const stringCommand = `/${interaction.commandName} ${optionValues}`;
     console.log(`[Commands] "${username}" => "${stringCommand}"`);
 
-    if (!WHITELISTED_USER_IDS.includes(interaction.user.id)) {
-        const embed = new EmbedBuilder()
-            .setColor(0xff0000)
-            .setDescription('You are not internally whitelisted to use this bot.');
-        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
-        return;
-    }
-
     // Grab the command data from the collection
     const command = interaction.client.commands.get(interaction.commandName);
     if (!command) return;
 
     try {
+        if (command.data.name === 'refreshdb') {
+            const isRefreshUser = interaction.user.id === REFRESH_COMMAND_USER_ID;
+            const applicationOwnerId = isRefreshUser
+                ? null
+                : (await interaction.client.application.fetch()).owner?.id;
+            if (!isRefreshUser && interaction.user.id !== applicationOwnerId) {
+                const embed = new EmbedBuilder()
+                    .setColor(0xff0000)
+                    .setTitle('Access denied')
+                    .setDescription('You are not authorized to refresh the database.');
+                await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+                return;
+            }
+        } else if (!WHITELISTED_USER_IDS.includes(interaction.user.id)) {
+            const embed = new EmbedBuilder()
+                .setColor(0xff0000)
+                .setDescription('You are not internally whitelisted to use this bot.');
+            await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+            return;
+        }
+
         await command.execute(interaction);
     } catch (error) {
         console.error(`[Commands] /${interaction.commandName} failed:`, error);
@@ -74,57 +87,6 @@ client.on('interactionCreate', async (interaction) => {
             });
         } else {
             await interaction.reply({ embeds: replyEmbeds, flags: MessageFlags.Ephemeral });
-        }
-    }
-});
-
-client.on('messageCreate', async message => {
-    if (message.author.id !== REFRESH_COMMAND_USER_ID || message.author.bot
-        || message.channel.type !== ChannelType.DM || message.content.trim() !== '.refreshdb') {
-        return;
-    }
-
-    let statusMessage;
-    try {
-        if (!message.client.db) {
-            throw new Error('Database is not initialized');
-        }
-        statusMessage = await message.reply({
-            embeds: [
-                await addDatabaseFooter(
-                    new EmbedBuilder()
-                        .setColor(0x3498db)
-                        .setTitle('Database refresh started')
-                        .setDescription('Fetching all Nerf leaderboard sources.'),
-                    message.client.db
-                )
-            ], flags: MessageFlags.Ephemeral
-        });
-        const result = await NerfApi.refreshDatabase(message.client.db);
-        const embed = new EmbedBuilder()
-            .setColor(result.failedSources.length ? 0xffa500 : 0x00ff00)
-            .setTitle(result.failedSources.length ? 'Database refreshed with errors' : 'Database refreshed')
-            .setDescription([
-                `Updated: ${result.updatedSources.join(', ') || 'none'}`,
-                `Players upserted: ${result.playerCount}`,
-                ...(result.failedSources.length
-                    ? [`Failed (will retry on a later command): ${result.failedSources.join(', ')}`]
-                    : [])
-            ].join('\n'));
-        await statusMessage.edit({
-            embeds: [await addDatabaseFooter(embed, message.client.db)], flags: MessageFlags.Ephemeral
-        });
-    } catch (error) {
-        console.error('[Commands] .refreshdb failed:', error);
-        const db = message.client.db;
-        const errorEmbed = new EmbedBuilder()
-            .setColor(0xff0000)
-            .setDescription('The database refresh failed. Check the bot logs for details.');
-        const embeds = [db ? await addDatabaseFooter(errorEmbed, db) : errorEmbed];
-        if (statusMessage) {
-            await statusMessage.edit({ embeds });
-        } else {
-            await message.reply({ embeds });
         }
     }
 });

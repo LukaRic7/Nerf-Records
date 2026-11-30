@@ -64,7 +64,7 @@ module.exports = {
         .setDescription('Add a good or bad note about a player. Visible for all!')
         .addStringOption(option => option
             .setName('player_name')
-            .setDescription('Steam name, Steam ID, Discord name, or Discord ID (also accepts aliases).')
+            .setDescription('Steam name, Steam ID, Discord name, or Discord ID.')
             .setRequired(true)
             .setMinLength(1)
             .setMaxLength(100)
