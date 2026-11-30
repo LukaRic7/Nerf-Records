@@ -118,10 +118,10 @@ module.exports = {
                 {
                     name: ':bust_in_silhouette: Players with notes',
                     value: formatNumber(stats.players_with_notes),
-                    inline: false
+                    inline: true
                 },
                 {
-                    name: ':inbox_tray: Positive / :outbox_tray: Negative notes',
+                    name: ':inbox_tray: / :outbox_tray: notes',
                     value: `${formatNumber(stats.positive_note_count)} / ${formatNumber(stats.negative_note_count)}`,
                     inline: true
                 },
