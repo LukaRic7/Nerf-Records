@@ -11,15 +11,26 @@ function formatNumber(value) {
 
 function formatDuration(totalMinutes) {
     let remainingMinutes = Number(totalMinutes ?? 0);
+
+    const years = Math.floor(remainingMinutes / 525600);
+    remainingMinutes %= 525600;
+
+    const months = Math.floor(remainingMinutes / 43200);
+    remainingMinutes %= 43200;
+
     const days = Math.floor(remainingMinutes / 1440);
     remainingMinutes %= 1440;
+
     const hours = Math.floor(remainingMinutes / 60);
     remainingMinutes %= 60;
 
     const parts = [];
+    if (years) parts.push(`${formatNumber(years)}y`);
+    if (months) parts.push(`${formatNumber(months)}mo`);
     if (days) parts.push(`${formatNumber(days)}d`);
     if (hours) parts.push(`${hours}h`);
     if (remainingMinutes || parts.length === 0) parts.push(`${remainingMinutes}m`);
+
     return parts.join(' ');
 }
 
@@ -41,59 +52,57 @@ module.exports = {
         ]);
         const leaderboardFields = [
             {
-                name: 'All-time Kills',
-                value: `Pool size: ${formatNumber(leaderboards.all_time_kills_pool_size)} players`
-                    + `\nTotal kills: ${formatNumber(leaderboards.all_time_kills_total)}`
-                    + `\nTotal deaths: ${formatNumber(leaderboards.all_time_deaths_total)}`,
+                name: ':knife: All-time Kills',
+                value: `**Pool size:** ${formatNumber(leaderboards.all_time_kills_pool_size)} players`
+                    + `\n**Total kills:** ${formatNumber(leaderboards.all_time_kills_total)}`
+                    + `\n**Total deaths:** ${formatNumber(leaderboards.all_time_deaths_total)}`,
                 inline: true
             },
             {
-                name: 'All-time Nesting',
-                value: `Pool size: ${formatNumber(leaderboards.all_time_nesting_pool_size)} players`
-                    + `\nTotal babies: ${formatNumber(leaderboards.all_time_babies_total)}`
-                    + `\nTotal points: ${formatNumber(leaderboards.all_time_nest_points_total)}`
-                    + `\nMost-nested counts: ${formatNumber(leaderboards.all_time_most_nested_count_total)}`,
+                name: ':empty_nest: All-time Nesting',
+                value: `**Pool size:** ${formatNumber(leaderboards.all_time_nesting_pool_size)} players`
+                    + `\n**Total babies:** ${formatNumber(leaderboards.all_time_babies_total)}`
+                    + `\n**Total points:** ${formatNumber(leaderboards.all_time_nest_points_total)}`
+                    + `\n**Most-nested:** ${formatNumber(leaderboards.all_time_most_nested_count_total)}`,
                 inline: true
             },
             {
-                name: 'All-time Playtime',
-                value: `Pool size: ${formatNumber(leaderboards.all_time_playtime_pool_size)} players`
-                    + `\nTotal playtime: ${formatDuration(leaderboards.all_time_playtime_minutes_total)}`
-                    + ` (${formatNumber(leaderboards.all_time_playtime_minutes_total)} minutes)`,
+                name: ':stopwatch: All-time Playtime',
+                value: `**Pool size:** ${formatNumber(leaderboards.all_time_playtime_pool_size)} players`
+                    + `\n**Total playtime:** ${formatDuration(leaderboards.all_time_playtime_minutes_total)}`,
                 inline: true
             },
             {
-                name: 'Monthly Kills',
-                value: `Pool size: ${formatNumber(leaderboards.monthly_kills_pool_size)} players`
-                    + `\nTotal kills: ${formatNumber(leaderboards.monthly_kills_total)}`
-                    + `\nTotal deaths: ${formatNumber(leaderboards.monthly_deaths_total)}`,
+                name: ':knife: Monthly Kills',
+                value: `**Pool size:** ${formatNumber(leaderboards.monthly_kills_pool_size)} players`
+                    + `\n**Total kills:** ${formatNumber(leaderboards.monthly_kills_total)}`
+                    + `\n**Total deaths:** ${formatNumber(leaderboards.monthly_deaths_total)}`,
                 inline: true
             },
             {
-                name: 'Weekly Nesting',
-                value: `Pool size: ${formatNumber(leaderboards.weekly_nesting_pool_size)} players`
-                    + `\nTotal babies: ${formatNumber(leaderboards.weekly_babies_total)}`
-                    + `\nTotal points: ${formatNumber(leaderboards.weekly_nest_points_total)}`
-                    + `\nMost-nested counts: ${formatNumber(leaderboards.weekly_most_nested_count_total)}`,
+                name: ':empty_nest: Weekly Nesting',
+                value: `**Pool size:** ${formatNumber(leaderboards.weekly_nesting_pool_size)} players`
+                    + `\n**Total babies:** ${formatNumber(leaderboards.weekly_babies_total)}`
+                    + `\n**Total points:** ${formatNumber(leaderboards.weekly_nest_points_total)}`
+                    + `\n**Most-nested:** ${formatNumber(leaderboards.weekly_most_nested_count_total)}`,
                 inline: true
             },
             {
-                name: 'Weekly Playtime',
-                value: `Pool size: ${formatNumber(leaderboards.weekly_playtime_pool_size)} players`
-                    + `\nTotal playtime: ${formatDuration(leaderboards.weekly_playtime_minutes_total)}`
-                    + ` (${formatNumber(leaderboards.weekly_playtime_minutes_total)} minutes)`,
+                name: ':stopwatch: Weekly Playtime',
+                value: `**Pool size:** ${formatNumber(leaderboards.weekly_playtime_pool_size)} players`
+                    + `\n**Total playtime:** ${formatDuration(leaderboards.weekly_playtime_minutes_total)}`,
                 inline: true
             },
             {
-                name: 'Meat',
-                value: `Pool size: ${formatNumber(leaderboards.meat_pool_size)} players`
-                    + `\nTotal meat: ${formatNumber(leaderboards.meat_total)}`,
+                name: ':cut_of_meat: Meat',
+                value: `**Pool size:** ${formatNumber(leaderboards.meat_pool_size)} players`
+                    + `\n**Total meat:** ${formatNumber(leaderboards.meat_total)}`,
                 inline: true
             },
             {
-                name: 'Bones',
-                value: `Pool size: ${formatNumber(leaderboards.bones_pool_size)} players`
-                    + `\nTotal bones: ${formatNumber(leaderboards.bones_total)}`,
+                name: ':bone: Bones',
+                value: `**Pool size:** ${formatNumber(leaderboards.bones_pool_size)} players`
+                    + `\n**Total bones:** ${formatNumber(leaderboards.bones_total)}`,
                 inline: true
             }
         ];
@@ -102,24 +111,19 @@ module.exports = {
             .setTitle('Database statistics')
             .addFields(
                 {
-                    name: 'Total notes',
+                    name: ':pencil: Total notes',
                     value: formatNumber(stats.total_note_count),
                     inline: true
                 },
                 {
-                    name: 'Positive notes',
-                    value: formatNumber(stats.positive_note_count),
-                    inline: true
-                },
-                {
-                    name: 'Negative notes',
-                    value: formatNumber(stats.negative_note_count),
-                    inline: true
-                },
-                {
-                    name: 'Players with notes',
+                    name: ':bust_in_silhouette: Players with notes',
                     value: formatNumber(stats.players_with_notes),
                     inline: false
+                },
+                {
+                    name: ':inbox_tray: Positive / :outbox_tray: Negative notes',
+                    value: `${formatNumber(stats.positive_note_count)} / ${formatNumber(stats.negative_note_count)}`,
+                    inline: true
                 },
                 ...leaderboardFields
             );
