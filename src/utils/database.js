@@ -774,8 +774,72 @@ class DatabaseManager {
         return this.db.get(`
             SELECT
                 COUNT(*) AS total_note_count,
-                COUNT(DISTINCT to_steam_id) AS players_with_notes
+                COUNT(DISTINCT to_steam_id) AS players_with_notes,
+                COALESCE(SUM(CASE WHEN is_good = 1 THEN 1 ELSE 0 END), 0)
+                    AS positive_note_count,
+                COALESCE(SUM(CASE WHEN is_good = 0 THEN 1 ELSE 0 END), 0)
+                    AS negative_note_count
             FROM notes
+        `);
+    }
+
+    async getLeaderboardStats() {
+        return this.db.get(`
+            SELECT
+                COUNT(kills_rank) AS all_time_kills_pool_size,
+                COALESCE(SUM(CASE WHEN kills_rank IS NOT NULL THEN kills ELSE 0 END), 0)
+                    AS all_time_kills_total,
+                COALESCE(SUM(CASE WHEN kills_rank IS NOT NULL THEN deaths ELSE 0 END), 0)
+                    AS all_time_deaths_total,
+
+                COUNT(nesting_rank) AS all_time_nesting_pool_size,
+                COALESCE(SUM(CASE WHEN nesting_rank IS NOT NULL THEN babies ELSE 0 END), 0)
+                    AS all_time_babies_total,
+                COALESCE(SUM(CASE WHEN nesting_rank IS NOT NULL THEN nest_points ELSE 0 END), 0)
+                    AS all_time_nest_points_total,
+                COALESCE(SUM(
+                    CASE WHEN nesting_rank IS NOT NULL THEN most_nested_count ELSE 0 END
+                ), 0) AS all_time_most_nested_count_total,
+
+                COUNT(playtime_rank) AS all_time_playtime_pool_size,
+                COALESCE(SUM(
+                    CASE WHEN playtime_rank IS NOT NULL THEN playtime_minutes ELSE 0 END
+                ), 0) AS all_time_playtime_minutes_total,
+
+                COUNT(monthly_kills_rank) AS monthly_kills_pool_size,
+                COALESCE(SUM(
+                    CASE WHEN monthly_kills_rank IS NOT NULL THEN monthly_kills ELSE 0 END
+                ), 0) AS monthly_kills_total,
+                COALESCE(SUM(
+                    CASE WHEN monthly_kills_rank IS NOT NULL THEN monthly_deaths ELSE 0 END
+                ), 0) AS monthly_deaths_total,
+
+                COUNT(weekly_nesting_rank) AS weekly_nesting_pool_size,
+                COALESCE(SUM(
+                    CASE WHEN weekly_nesting_rank IS NOT NULL THEN weekly_babies ELSE 0 END
+                ), 0) AS weekly_babies_total,
+                COALESCE(SUM(
+                    CASE WHEN weekly_nesting_rank IS NOT NULL THEN weekly_nest_points ELSE 0 END
+                ), 0) AS weekly_nest_points_total,
+                COALESCE(SUM(
+                    CASE WHEN weekly_nesting_rank IS NOT NULL
+                        THEN weekly_most_nested_count ELSE 0 END
+                ), 0) AS weekly_most_nested_count_total,
+
+                COUNT(weekly_playtime_rank) AS weekly_playtime_pool_size,
+                COALESCE(SUM(
+                    CASE WHEN weekly_playtime_rank IS NOT NULL
+                        THEN weekly_playtime_minutes ELSE 0 END
+                ), 0) AS weekly_playtime_minutes_total,
+
+                COUNT(meat_rank) AS meat_pool_size,
+                COALESCE(SUM(CASE WHEN meat_rank IS NOT NULL THEN meat ELSE 0 END), 0)
+                    AS meat_total,
+
+                COUNT(bones_rank) AS bones_pool_size,
+                COALESCE(SUM(CASE WHEN bones_rank IS NOT NULL THEN bones ELSE 0 END), 0)
+                    AS bones_total
+            FROM leaderboard
         `);
     }
 
