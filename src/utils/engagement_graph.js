@@ -1,0 +1,167 @@
+const zlib = require('node:zlib');
+
+const WIDTH = 1000;
+const HEIGHT = 500;
+const PLOT = { left: 66, right: 24, top: 24, bottom: 42 };
+const GLYPHS = {
+    '0': ['111', '101', '101', '101', '111'],
+    '1': ['010', '110', '010', '010', '111'],
+    '2': ['111', '001', '111', '100', '111'],
+    '3': ['111', '001', '111', '001', '111'],
+    '4': ['101', '101', '111', '001', '001'],
+    '5': ['111', '100', '111', '001', '111'],
+    '6': ['111', '100', '111', '101', '111'],
+    '7': ['111', '001', '010', '010', '010'],
+    '8': ['111', '101', '111', '101', '111'],
+    '9': ['111', '101', '111', '001', '111']
+};
+const CRC_TABLE = new Uint32Array(256);
+
+for (let index = 0; index < CRC_TABLE.length; index++) {
+    let value = index;
+    for (let bit = 0; bit < 8; bit++) {
+        value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    }
+    CRC_TABLE[index] = value >>> 0;
+}
+
+function crc32(buffer) {
+    let crc = 0xffffffff;
+    for (const byte of buffer) {
+        crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+    const name = Buffer.from(type, 'ascii');
+    const chunk = Buffer.alloc(12 + data.length);
+    chunk.writeUInt32BE(data.length, 0);
+    name.copy(chunk, 4);
+    data.copy(chunk, 8);
+    chunk.writeUInt32BE(crc32(Buffer.concat([name, data])), 8 + data.length);
+    return chunk;
+}
+
+function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
+    const pixels = Buffer.alloc(WIDTH * HEIGHT * 4);
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+        pixels[offset] = 255;
+        pixels[offset + 1] = 255;
+        pixels[offset + 2] = 255;
+        pixels[offset + 3] = 255;
+    }
+
+    const setPixel = (x, y, color) => {
+        if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
+        const offset = (y * WIDTH + x) * 4;
+        pixels[offset] = color[0];
+        pixels[offset + 1] = color[1];
+        pixels[offset + 2] = color[2];
+        pixels[offset + 3] = 255;
+    };
+    const drawLine = (x0, y0, x1, y1, color, thickness = 1) => {
+        let dx = Math.abs(x1 - x0);
+        let sx = x0 < x1 ? 1 : -1;
+        let dy = -Math.abs(y1 - y0);
+        let sy = y0 < y1 ? 1 : -1;
+        let error = dx + dy;
+        while (true) {
+            for (let offset = -Math.floor(thickness / 2);
+                offset <= Math.floor(thickness / 2); offset++) {
+                setPixel(x0, y0 + offset, color);
+            }
+            if (x0 === x1 && y0 === y1) break;
+            const doubledError = 2 * error;
+            if (doubledError >= dy) {
+                error += dy;
+                x0 += sx;
+            }
+            if (doubledError <= dx) {
+                error += dx;
+                y0 += sy;
+            }
+        }
+    };
+    const drawNumber = (text, x, y, color) => {
+        for (const character of text) {
+            const glyph = GLYPHS[character];
+            if (!glyph) continue;
+            for (let row = 0; row < glyph.length; row++) {
+                for (let column = 0; column < glyph[row].length; column++) {
+                    if (glyph[row][column] === '1') {
+                        setPixel(x + column, y + row, color);
+                    }
+                }
+            }
+            x += 4;
+        }
+    };
+
+    const plotWidth = WIDTH - PLOT.left - PLOT.right;
+    const plotHeight = HEIGHT - PLOT.top - PLOT.bottom;
+    const maximum = Math.max(1, ...samples.map(sample => Number(sample.player_count)));
+    const yMaximum = Math.ceil(maximum * 1.1);
+    const gridColor = [225, 230, 235];
+    const labelColor = [100, 110, 120];
+
+    for (let tick = 0; tick <= 4; tick++) {
+        const y = PLOT.top + Math.round(plotHeight * tick / 4);
+        const value = Math.round(yMaximum * (4 - tick) / 4);
+        drawLine(PLOT.left, y, WIDTH - PLOT.right, y, gridColor);
+        const label = String(value);
+        drawNumber(label, PLOT.left - 8 - label.length * 4, y - 2, labelColor);
+    }
+    drawLine(PLOT.left, PLOT.top, PLOT.left, HEIGHT - PLOT.bottom, labelColor);
+    drawLine(
+        PLOT.left, HEIGHT - PLOT.bottom,
+        WIDTH - PLOT.right, HEIGHT - PLOT.bottom,
+        labelColor
+    );
+
+    const rangeDuration = Math.max(1, rangeEnd - rangeStart);
+    const points = samples.map(sample => ({
+        x: PLOT.left + Math.round(plotWidth * Math.max(
+            0,
+            Math.min(1, (Date.parse(sample.sampled_at) - rangeStart) / rangeDuration)
+        )),
+        y: HEIGHT - PLOT.bottom
+            - Math.round(plotHeight * Number(sample.player_count) / yMaximum)
+    }));
+    const lineColor = [46, 135, 205];
+    for (let index = 1; index < points.length; index++) {
+        drawLine(
+            points[index - 1].x, points[index - 1].y,
+            points[index].x, points[index].y,
+            lineColor, 3
+        );
+    }
+    for (const point of points) {
+        for (let y = -3; y <= 3; y++) {
+            for (let x = -3; x <= 3; x++) {
+                if (x * x + y * y <= 9) setPixel(point.x + x, point.y + y, lineColor);
+            }
+        }
+    }
+
+    const scanlines = Buffer.alloc((WIDTH * 4 + 1) * HEIGHT);
+    for (let y = 0; y < HEIGHT; y++) {
+        const scanlineOffset = y * (WIDTH * 4 + 1);
+        pixels.copy(scanlines, scanlineOffset + 1, y * WIDTH * 4, (y + 1) * WIDTH * 4);
+    }
+
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(WIDTH, 0);
+    header.writeUInt32BE(HEIGHT, 4);
+    header[8] = 8;
+    header[9] = 6;
+
+    return Buffer.concat([
+        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        pngChunk('IHDR', header),
+        pngChunk('IDAT', zlib.deflateSync(scanlines)),
+        pngChunk('IEND', Buffer.alloc(0))
+    ]);
+}
+
+module.exports = { createEngagementGraph };

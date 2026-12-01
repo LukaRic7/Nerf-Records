@@ -146,6 +146,15 @@ class DatabaseManager {
                     ON UPDATE CASCADE
                     ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS engagement_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sampled_at TEXT NOT NULL,
+                player_count INTEGER NOT NULL CHECK (player_count >= 0)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_engagement_samples_sampled_at
+                ON engagement_samples(sampled_at);
             
             CREATE INDEX IF NOT EXISTS idx_leaderboard_bones
                 ON leaderboard(bones DESC);
@@ -241,6 +250,74 @@ class DatabaseManager {
         `);
 
         console.log(`Database connected at: "${this.dbFilePath}"`);
+    }
+
+    async saveEngagementSample(playerCount, sampledAt = new Date().toISOString()) {
+        if (!Number.isInteger(playerCount) || playerCount < 0) {
+            throw new Error('playerCount must be a non-negative integer');
+        }
+        if (Number.isNaN(Date.parse(sampledAt))) {
+            throw new Error('sampledAt must be a valid ISO date');
+        }
+
+        await this.db.run(
+            'INSERT INTO engagement_samples (sampled_at, player_count) VALUES (?, ?)',
+            [sampledAt, playerCount]
+        );
+    }
+
+    async getEngagementSamples(since = null, maxPoints = 500) {
+        if (maxPoints !== null && (!Number.isInteger(maxPoints) || maxPoints < 1)) {
+            throw new Error('maxPoints must be a positive integer or null');
+        }
+
+        const filter = since ? 'WHERE sampled_at >= ?' : '';
+        const parameters = since ? [since] : [];
+        const summary = await this.db.get(`
+            SELECT COUNT(*) AS sample_count, MIN(sampled_at) AS first_sampled_at
+            FROM engagement_samples
+            ${filter}
+        `, parameters);
+        if (summary.sample_count === 0) return [];
+
+        if (maxPoints === null || summary.sample_count <= maxPoints) {
+            return this.db.all(`
+                SELECT sampled_at, player_count
+                FROM engagement_samples
+                ${filter}
+                ORDER BY sampled_at ASC, id ASC
+            `, parameters);
+        }
+
+        const rangeStart = since ?? summary.first_sampled_at;
+        const rangeDurationMs = Math.max(1, Date.now() - Date.parse(rangeStart));
+        const rangeFilter = since ? 'WHERE sampled_at >= ?' : '';
+        return this.db.all(`
+            WITH bucketed AS (
+                SELECT
+                    MIN(
+                        CAST((julianday(sampled_at) - julianday(?))
+                            * 86400000 * ? / ? AS INTEGER),
+                        ? - 1
+                    ) AS bucket,
+                    AVG(player_count) AS player_count,
+                    MIN(sampled_at) AS sampled_at
+                FROM engagement_samples
+                ${rangeFilter}
+                GROUP BY MIN(
+                    CAST((julianday(sampled_at) - julianday(?))
+                        * 86400000 * ? / ? AS INTEGER),
+                    ? - 1
+                )
+            )
+            SELECT sampled_at, player_count
+            FROM bucketed
+            ORDER BY bucket ASC
+        `, [
+            rangeStart, maxPoints, rangeDurationMs, maxPoints,
+            ...(since ? [since] : []),
+            rangeStart, maxPoints, rangeDurationMs, maxPoints
+        ]);
     }
 
     /**

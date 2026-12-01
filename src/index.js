@@ -6,6 +6,7 @@ const CommandDeployer = require('./utils/deploy_commands.js');
 const DatabaseManager = require('./utils/database.js');
 const NerfApi = require('./utils/nerf_api.js');
 const { addDatabaseFooter } = require('./utils/database_footer.js');
+const { startEngagementSampling } = require('./utils/engagement_sampler.js');
 
 const REFRESH_COMMAND_USER_ID = '1212173699281592360';
 const WHITELISTED_USER_IDS = [
@@ -29,6 +30,7 @@ client.once('clientReady', async () => {
     const db = new DatabaseManager(path.join(__dirname, '../data/database.db'));
     await db.init();
     client.db = db;
+    startEngagementSampling(db);
 
     console.log(`[Bot] Logged in as: "${client.user.tag}"`);
 });
