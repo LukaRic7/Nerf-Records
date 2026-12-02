@@ -75,8 +75,8 @@ module.exports = {
         const samples = await db.getEngagementSamples(
             rangeStart === null ? null : new Date(rangeStart).toISOString()
         );
-        const recentSamples = await db.getEngagementSamples(
-            new Date(now - 24 * 60 * 60 * 1000).toISOString(),
+        const periodSamples = await db.getEngagementSamples(
+            rangeStart === null ? null : new Date(rangeStart).toISOString(),
             null
         );
         if (typeof db.getEngagementExtremes !== 'function') {
@@ -91,28 +91,7 @@ module.exports = {
                 rangeStart === null ? null : new Date(rangeStart).toISOString()
             )
         ]);
-        const recentCounts = recentSamples.map(sample => Number(sample.player_count));
-        const statsDescription = [
-            recentCounts.length
-                ? `**24-hour average:** ${formatPlayers(
-                    recentCounts.reduce((total, count) => total + count, 0) / recentCounts.length
-                )} players\n**24-hour median:** ${formatPlayers(
-                    getMedian(recentCounts)
-                )} players`
-                : 'No player samples have been collected in the last 24 hours.',
-            `**All-time peak:** ${allTimeExtremes.peak === null
-                ? 'N/A'
-                : `${formatPlayers(allTimeExtremes.peak)} players`}`,
-            `**${period.label} peak:** ${periodExtremes.peak === null
-                ? 'N/A'
-                : `${formatPlayers(periodExtremes.peak)} players`}`,
-            `**All-time low:** ${allTimeExtremes.low === null
-                ? 'N/A'
-                : `${formatPlayers(allTimeExtremes.low)} players`}`,
-            `**${period.label} low:** ${periodExtremes.low === null
-                ? 'N/A'
-                : `${formatPlayers(periodExtremes.low)} players`}`
-        ].join('\n');
+        const periodCounts = periodSamples.map(sample => Number(sample.player_count));
         const graphStart = rangeStart ?? (
             samples.length ? Date.parse(samples[0].sampled_at) : now
         );
@@ -121,10 +100,43 @@ module.exports = {
         const embed = new EmbedBuilder()
             .setColor(0x3498db)
             .setTitle('Server player engagement')
-            .setDescription(
-                `${statsDescription}\n\n**Graph period:** ${period.label}`
-                + `\n**Samples shown:** ${samples.length}`
+            .setFields(
+                {
+                    name: 'All-time peak',
+                    value: allTimeExtremes.peak === null ? 'N/A' : `${formatPlayers(allTimeExtremes.peak)} players`,
+                    inline: true
+                },
+                {
+                    name: `${period.label} average`,
+                    value: periodCounts.length
+                        ? `${formatPlayers(periodCounts.reduce((total, count) => total + count, 0) / periodCounts.length)} players`
+                        : 'N/A',
+                    inline: true
+                },
+                {
+                    name: `${period.label} peak`,
+                    value: periodExtremes.peak === null ? 'N/A' : `${formatPlayers(periodExtremes.peak)} players`,
+                    inline: true
+                },
+                {
+                    name: 'All-time low',
+                    value: allTimeExtremes.low === null ? 'N/A' : `${formatPlayers(allTimeExtremes.low)} players`,
+                    inline: true
+                },
+                {
+                    name: `${period.label} median`,
+                    value: periodCounts.length
+                        ? `${formatPlayers(getMedian(periodCounts))} players`
+                        : 'N/A',
+                    inline: true
+                },
+                {
+                    name: `${period.label} low`,
+                    value: periodExtremes.low === null ? 'N/A' : `${formatPlayers(periodExtremes.low)} players`,
+                    inline: true
+                }
             )
+            .setDescription(`**Graph period:** ${period.label}\n**Samples shown:** ${samples.length}`)
             .setImage('attachment://engagement.png');
 
         await interaction.editReply({
