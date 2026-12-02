@@ -29,6 +29,20 @@ function getMedian(values) {
         : (ordered[middle - 1] + ordered[middle]) / 2;
 }
 
+async function getEngagementExtremes(db, since) {
+    if (typeof db.getEngagementExtremes === 'function') {
+        return db.getEngagementExtremes(since);
+    }
+
+    const samples = await db.getEngagementSamples(since, null);
+    return samples.reduce((extremes, sample) => {
+        const count = Number(sample.player_count);
+        extremes.low = extremes.low === null ? count : Math.min(extremes.low, count);
+        extremes.peak = extremes.peak === null ? count : Math.max(extremes.peak, count);
+        return extremes;
+    }, { low: null, peak: null });
+}
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('engagement')
@@ -65,9 +79,15 @@ module.exports = {
             new Date(now - 24 * 60 * 60 * 1000).toISOString(),
             null
         );
+        if (typeof db.getEngagementExtremes !== 'function') {
+            console.warn(
+                '[Engagement] Database extrema query is unavailable; deriving extrema from raw samples.'
+            );
+        }
         const [allTimeExtremes, periodExtremes] = await Promise.all([
-            db.getEngagementExtremes(),
-            db.getEngagementExtremes(
+            getEngagementExtremes(db, null),
+            getEngagementExtremes(
+                db,
                 rangeStart === null ? null : new Date(rangeStart).toISOString()
             )
         ]);
