@@ -65,12 +65,34 @@ module.exports = {
             new Date(now - 24 * 60 * 60 * 1000).toISOString(),
             null
         );
+        const [allTimeExtremes, periodExtremes] = await Promise.all([
+            db.getEngagementExtremes(),
+            db.getEngagementExtremes(
+                rangeStart === null ? null : new Date(rangeStart).toISOString()
+            )
+        ]);
         const recentCounts = recentSamples.map(sample => Number(sample.player_count));
-        const statsDescription = recentCounts.length
-            ? `**24-hour average:** ${formatPlayers(
-                recentCounts.reduce((total, count) => total + count, 0) / recentCounts.length
-            )} players\n**24-hour median:** ${formatPlayers(getMedian(recentCounts))} players`
-            : 'No player samples have been collected in the last 24 hours.';
+        const statsDescription = [
+            recentCounts.length
+                ? `**24-hour average:** ${formatPlayers(
+                    recentCounts.reduce((total, count) => total + count, 0) / recentCounts.length
+                )} players\n**24-hour median:** ${formatPlayers(
+                    getMedian(recentCounts)
+                )} players`
+                : 'No player samples have been collected in the last 24 hours.',
+            `**All-time peak:** ${allTimeExtremes.peak === null
+                ? 'N/A'
+                : `${formatPlayers(allTimeExtremes.peak)} players`}`,
+            `**${period.label} peak:** ${periodExtremes.peak === null
+                ? 'N/A'
+                : `${formatPlayers(periodExtremes.peak)} players`}`,
+            `**All-time low:** ${allTimeExtremes.low === null
+                ? 'N/A'
+                : `${formatPlayers(allTimeExtremes.low)} players`}`,
+            `**${period.label} low:** ${periodExtremes.low === null
+                ? 'N/A'
+                : `${formatPlayers(periodExtremes.low)} players`}`
+        ].join('\n');
         const graphStart = rangeStart ?? (
             samples.length ? Date.parse(samples[0].sampled_at) : now
         );
