@@ -17,11 +17,14 @@ function formatPlayerButtonLabel(player) {
         ? `${discordName.slice(0, 23)}...`
         : discordName;
     const prefix = `D: ${shortenedDiscordName} | S: `;
-    const availableSteamNameLength = 80 - prefix.length;
+    const totalPlaytimeHours = Math.floor(Number(player.playtime_minutes ?? 0) / 60)
+        .toLocaleString('en-US');
+    const playtimeSuffix = ` | PT: ${totalPlaytimeHours}h`;
+    const availableSteamNameLength = 80 - prefix.length - playtimeSuffix.length;
     const steamName = player.steam_name.length > availableSteamNameLength
         ? `${player.steam_name.slice(0, availableSteamNameLength - 3)}...`
         : player.steam_name;
-    return `${prefix}${steamName}`;
+    return `${prefix}${steamName}${playtimeSuffix}`;
 }
 
 module.exports = {
@@ -46,40 +49,57 @@ module.exports = {
         await NerfApi.refreshIfStale(db);
 
         const identifier = interaction.options.getString('player_name', true).trim();
-        const player = await db.getPlayerByIdentifier(identifier);
-        if (player) {
+        const exactMatches = await db.getPlayersByIdentifier(identifier);
+        if (exactMatches.length === 1) {
             await interaction.editReply({
-                embeds: [await createJournalEmbed(db, player, identifier)]
+                embeds: [await createJournalEmbed(db, exactMatches[0], identifier)]
             });
             return;
         }
 
-        const previousNotes = await db.getNotesForPlayer(null, identifier);
-        if (previousNotes.length > 0) {
-            await interaction.editReply({
-                embeds: [await createJournalEmbed(db, null, identifier)]
-            });
-            return;
+        if (exactMatches.length === 0) {
+            const previousNotes = await db.getNotesForPlayer(null, identifier);
+            if (previousNotes.length > 0) {
+                await interaction.editReply({
+                    embeds: [await createJournalEmbed(db, null, identifier)]
+                });
+                return;
+            }
         }
 
-        const suggestions = await db.getPlayerSuggestions(identifier);
+        const hasMultipleMatches = exactMatches.length > 1;
+        const suggestions = hasMultipleMatches
+            ? exactMatches
+            : await db.getPlayerSuggestions(identifier);
+        const displayedSuggestions = suggestions.slice(0, hasMultipleMatches ? 20 : 5);
         const embed = new EmbedBuilder()
             .setColor(0xffa500)
-            .setTitle('Player not found')
+            .setTitle(hasMultipleMatches ? 'Multiple players matched' : 'Player not found')
             .setDescription(
-                `No Nerf player matched \`${identifier.replace(/[`<>]/g, '')}\`.\n\n`
-                + (suggestions.length
-                    ? 'Choose one of the closest matches below to view their journal.'
-                    : 'No similar players were found.')
+                (hasMultipleMatches
+                    ? `More than one Nerf player matched \`${identifier.replace(/[`<>]/g, '')}\`.\n\n`
+                    : `No Nerf player matched \`${identifier.replace(/[`<>]/g, '')}\`.\n\n`)
+                + (hasMultipleMatches
+                    ? 'Choose the correct player below to view their journal.'
+                    : suggestions.length
+                        ? 'Choose one of the closest matches below to view their journal.'
+                        : 'No similar players were found.')
+                + (suggestions.length > displayedSuggestions.length
+                    ? '\n\nToo many exact matches to display. Search by Steam ID or Discord ID '
+                        + 'to narrow the results.'
+                    : '')
             );
-        const suggestionRows = suggestions.length
-            ? [new ActionRowBuilder().addComponents(...suggestions.map((candidate, index) =>
-                new ButtonBuilder()
-                    .setCustomId(`journal-player:${interaction.id}:${index}`)
-                    .setLabel(formatPlayerButtonLabel(candidate))
-                    .setStyle(ButtonStyle.Primary)
-            ))]
-            : [];
+        const suggestionRows = [];
+        for (let index = 0; index < displayedSuggestions.length; index += 5) {
+            suggestionRows.push(new ActionRowBuilder().addComponents(
+                ...displayedSuggestions.slice(index, index + 5).map((candidate, offset) =>
+                    new ButtonBuilder()
+                        .setCustomId(`journal-player:${interaction.id}:${index + offset}`)
+                        .setLabel(formatPlayerButtonLabel(candidate))
+                        .setStyle(ButtonStyle.Primary)
+                )
+            ));
+        }
         const abortRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`journal-abort:${interaction.id}`)
@@ -99,7 +119,7 @@ module.exports = {
                 filter: component => component.user.id === interaction.user.id
                     && (
                         component.customId === `journal-abort:${interaction.id}`
-                        || suggestions.some((_, index) =>
+                        || displayedSuggestions.some((_, index) =>
                             component.customId === `journal-player:${interaction.id}:${index}`
                         )
                     ),
@@ -142,7 +162,7 @@ module.exports = {
         }
 
         const selectedIndex = Number(selection.customId.split(':').at(-1));
-        const selectedPlayer = suggestions[selectedIndex];
+        const selectedPlayer = displayedSuggestions[selectedIndex];
         await selection.deferUpdate();
         await interaction.editReply({
             embeds: [await createJournalEmbed(db, selectedPlayer, selectedPlayer.steam_name)],
