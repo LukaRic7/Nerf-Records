@@ -266,6 +266,15 @@ class DatabaseManager {
         );
     }
 
+    async getEngagementExtremes(since = null) {
+        const filter = since ? 'WHERE sampled_at >= ?' : '';
+        return this.db.get(`
+            SELECT MIN(player_count) AS low, MAX(player_count) AS peak
+            FROM engagement_samples
+            ${filter}
+        `, since ? [since] : []);
+    }
+
     async getEngagementSamples(since = null, maxPoints = 500) {
         if (maxPoints !== null && (!Number.isInteger(maxPoints) || maxPoints < 1)) {
             throw new Error('maxPoints must be a positive integer or null');

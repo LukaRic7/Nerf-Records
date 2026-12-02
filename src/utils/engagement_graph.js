@@ -2,7 +2,7 @@ const zlib = require('node:zlib');
 
 const WIDTH = 1000;
 const HEIGHT = 500;
-const PLOT = { left: 66, right: 24, top: 24, bottom: 42 };
+const PLOT = { left: 66, right: 24, top: 24, bottom: 54 };
 const GLYPHS = {
     '0': ['111', '101', '101', '101', '111'],
     '1': ['010', '110', '010', '010', '111'],
@@ -13,7 +13,9 @@ const GLYPHS = {
     '6': ['111', '100', '111', '101', '111'],
     '7': ['111', '001', '010', '010', '010'],
     '8': ['111', '101', '111', '101', '111'],
-    '9': ['111', '101', '111', '001', '111']
+    '9': ['111', '101', '111', '001', '111'],
+    '/': ['001', '001', '010', '100', '100'],
+    ':': ['000', '010', '000', '010', '000']
 };
 const CRC_TABLE = new Uint32Array(256);
 
@@ -86,16 +88,23 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
     const drawNumber = (text, x, y, color) => {
         for (const character of text) {
             const glyph = GLYPHS[character];
-            if (!glyph) continue;
-            for (let row = 0; row < glyph.length; row++) {
-                for (let column = 0; column < glyph[row].length; column++) {
-                    if (glyph[row][column] === '1') {
-                        setPixel(x + column, y + row, color);
+            if (glyph) {
+                for (let row = 0; row < glyph.length; row++) {
+                    for (let column = 0; column < glyph[row].length; column++) {
+                        if (glyph[row][column] === '1') {
+                            setPixel(x + column, y + row, color);
+                        }
                     }
                 }
             }
             x += 4;
         }
+    };
+    const formatDateTime = timestamp => {
+        const date = new Date(timestamp);
+        const pad = value => String(value).padStart(2, '0');
+        return `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}`
+            + `/${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
     };
 
     const plotWidth = WIDTH - PLOT.left - PLOT.right;
@@ -120,6 +129,19 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
     );
 
     const rangeDuration = Math.max(1, rangeEnd - rangeStart);
+    for (let tick = 0; tick <= 4; tick++) {
+        const x = PLOT.left + Math.round(plotWidth * tick / 4);
+        const timestamp = rangeStart + rangeDuration * tick / 4;
+        const label = formatDateTime(timestamp);
+        drawLine(x, HEIGHT - PLOT.bottom, x, HEIGHT - PLOT.bottom + 4, labelColor);
+        drawNumber(
+            label,
+            x - Math.floor(label.length * 4 / 2),
+            HEIGHT - PLOT.bottom + 8,
+            labelColor
+        );
+    }
+
     const points = samples.map(sample => ({
         x: PLOT.left + Math.round(plotWidth * Math.max(
             0,
