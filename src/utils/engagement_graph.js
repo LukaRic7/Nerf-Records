@@ -2,7 +2,9 @@ const zlib = require('node:zlib');
 
 const WIDTH = 1000;
 const HEIGHT = 500;
-const PLOT = { left: 66, right: 24, top: 24, bottom: 54 };
+const Y_MAXIMUM = 512;
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const PLOT = { left: 66, right: 40, top: 24, bottom: 54 };
 const GLYPHS = {
     '0': ['111', '101', '101', '101', '111'],
     '1': ['010', '110', '010', '010', '111'],
@@ -15,7 +17,16 @@ const GLYPHS = {
     '8': ['111', '101', '111', '101', '111'],
     '9': ['111', '101', '111', '001', '111'],
     '/': ['001', '001', '010', '100', '100'],
-    ':': ['000', '010', '000', '010', '000']
+    ':': ['000', '010', '000', '010', '000'],
+    A: ['010', '101', '111', '101', '101'],
+    D: ['110', '101', '101', '101', '110'],
+    E: ['111', '100', '110', '100', '111'],
+    G: ['011', '100', '101', '101', '011'],
+    H: ['101', '101', '111', '101', '101'],
+    N: ['101', '111', '111', '111', '101'],
+    R: ['110', '101', '110', '101', '101'],
+    T: ['111', '010', '010', '010', '010'],
+    V: ['101', '101', '101', '101', '010']
 };
 const CRC_TABLE = new Uint32Array(256);
 
@@ -109,18 +120,27 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
 
     const plotWidth = WIDTH - PLOT.left - PLOT.right;
     const plotHeight = HEIGHT - PLOT.top - PLOT.bottom;
-    const maximum = Math.max(1, ...samples.map(sample => Number(sample.player_count)));
-    const yMaximum = Math.ceil(maximum * 1.1);
     const gridColor = [225, 230, 235];
     const labelColor = [100, 110, 120];
 
-    for (let tick = 0; tick <= 4; tick++) {
-        const y = PLOT.top + Math.round(plotHeight * tick / 4);
-        const value = Math.round(yMaximum * (4 - tick) / 4);
+    for (let tick = 0; tick <= 8; tick++) {
+        const y = PLOT.top + Math.round(plotHeight * tick / 8);
+        const value = Y_MAXIMUM * (8 - tick) / 8;
         drawLine(PLOT.left, y, WIDTH - PLOT.right, y, gridColor);
         const label = String(value);
         drawNumber(label, PLOT.left - 8 - label.length * 4, y - 2, labelColor);
     }
+    const dataColor = [46, 135, 205];
+    const averageColor = [40, 160, 100];
+    const trendColor = [220, 90, 70];
+    const drawLegendEntry = (label, x, color) => {
+        drawLine(x, 11, x + 16, 11, color, 2);
+        drawNumber(label, x + 21, 8, labelColor);
+    };
+    drawLegendEntry('DATA', 620, dataColor);
+    drawLegendEntry('6H AVG', 690, averageColor);
+    drawLegendEntry('TREND', 790, trendColor);
+
     drawLine(PLOT.left, PLOT.top, PLOT.left, HEIGHT - PLOT.bottom, labelColor);
     drawLine(
         PLOT.left, HEIGHT - PLOT.bottom,
@@ -142,28 +162,61 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
         );
     }
 
-    const points = samples.map(sample => ({
-        x: PLOT.left + Math.round(plotWidth * Math.max(
-            0,
-            Math.min(1, (Date.parse(sample.sampled_at) - rangeStart) / rangeDuration)
-        )),
-        y: HEIGHT - PLOT.bottom
-            - Math.round(plotHeight * Number(sample.player_count) / yMaximum)
+    const plottedSamples = samples.map(sample => ({
+        timestamp: Date.parse(sample.sampled_at),
+        playerCount: Number(sample.player_count)
     }));
-    const lineColor = [46, 135, 205];
+    const getX = timestamp => PLOT.left + Math.round(plotWidth * Math.max(
+        0,
+        Math.min(1, (timestamp - rangeStart) / rangeDuration)
+    ));
+    const getY = value => HEIGHT - PLOT.bottom - Math.round(
+        plotHeight * Math.max(0, Math.min(Y_MAXIMUM, value)) / Y_MAXIMUM
+    );
+    const points = plottedSamples.map(sample => ({
+        x: getX(sample.timestamp),
+        y: getY(sample.playerCount)
+    }));
+
+    let rollingStart = 0;
+    let rollingSum = 0;
+    const rollingAverages = plottedSamples.map((sample, index) => {
+        while (rollingStart < index
+            && plottedSamples[rollingStart].timestamp < sample.timestamp - SIX_HOURS_MS) {
+            rollingSum -= plottedSamples[rollingStart].playerCount;
+            rollingStart++;
+        }
+        rollingSum += sample.playerCount;
+        return rollingSum / (index - rollingStart + 1);
+    });
+
     for (let index = 1; index < points.length; index++) {
         drawLine(
             points[index - 1].x, points[index - 1].y,
             points[index].x, points[index].y,
-            lineColor, 3
+            dataColor, 3
         );
     }
     for (const point of points) {
         for (let y = -3; y <= 3; y++) {
             for (let x = -3; x <= 3; x++) {
-                if (x * x + y * y <= 9) setPixel(point.x + x, point.y + y, lineColor);
+                if (x * x + y * y <= 9) setPixel(point.x + x, point.y + y, dataColor);
             }
         }
+    }
+    for (let index = 1; index < rollingAverages.length; index++) {
+        drawLine(
+            getX(plottedSamples[index - 1].timestamp), getY(rollingAverages[index - 1]),
+            getX(plottedSamples[index].timestamp), getY(rollingAverages[index]),
+            averageColor, 3
+        );
+    }
+    if (rollingAverages.length > 0) {
+        drawLine(
+            PLOT.left, getY(rollingAverages[0]),
+            WIDTH - PLOT.right, getY(rollingAverages[rollingAverages.length - 1]),
+            trendColor, 2
+        );
     }
 
     const scanlines = Buffer.alloc((WIDTH * 4 + 1) * HEIGHT);
