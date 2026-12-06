@@ -4,6 +4,7 @@ const WIDTH = 1000;
 const HEIGHT = 500;
 const Y_MAXIMUM = 512;
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const PLOT = { left: 66, right: 40, top: 24, bottom: 54 };
 const GLYPHS = {
     '0': ['111', '101', '101', '101', '111'],
@@ -131,15 +132,17 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
         drawNumber(label, PLOT.left - 8 - label.length * 4, y - 2, labelColor);
     }
     const dataColor = [46, 135, 205];
-    const averageColor = [40, 160, 100];
+    const sixHourAverageColor = [40, 160, 100];
+    const dayAverageColor = [145, 90, 190];
     const trendColor = [220, 90, 70];
     const drawLegendEntry = (label, x, color) => {
         drawLine(x, 11, x + 16, 11, color, 2);
         drawNumber(label, x + 21, 8, labelColor);
     };
     drawLegendEntry('DATA', 620, dataColor);
-    drawLegendEntry('6H AVG', 690, averageColor);
-    drawLegendEntry('TREND', 790, trendColor);
+    drawLegendEntry('6H AVG', 675, sixHourAverageColor);
+    drawLegendEntry('24H AVG', 745, dayAverageColor);
+    drawLegendEntry('TREND', 830, trendColor);
 
     drawLine(PLOT.left, PLOT.top, PLOT.left, HEIGHT - PLOT.bottom, labelColor);
     drawLine(
@@ -178,17 +181,21 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
         y: getY(sample.playerCount)
     }));
 
-    let rollingStart = 0;
-    let rollingSum = 0;
-    const rollingAverages = plottedSamples.map((sample, index) => {
-        while (rollingStart < index
-            && plottedSamples[rollingStart].timestamp < sample.timestamp - SIX_HOURS_MS) {
-            rollingSum -= plottedSamples[rollingStart].playerCount;
-            rollingStart++;
-        }
-        rollingSum += sample.playerCount;
-        return rollingSum / (index - rollingStart + 1);
-    });
+    const getRollingAverages = windowDuration => {
+        let rollingStart = 0;
+        let rollingSum = 0;
+        return plottedSamples.map((sample, index) => {
+            while (rollingStart < index
+                && plottedSamples[rollingStart].timestamp < sample.timestamp - windowDuration) {
+                rollingSum -= plottedSamples[rollingStart].playerCount;
+                rollingStart++;
+            }
+            rollingSum += sample.playerCount;
+            return rollingSum / (index - rollingStart + 1);
+        });
+    };
+    const sixHourAverages = getRollingAverages(SIX_HOURS_MS);
+    const dayAverages = getRollingAverages(TWENTY_FOUR_HOURS_MS);
 
     for (let index = 1; index < points.length; index++) {
         drawLine(
@@ -204,17 +211,43 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
             }
         }
     }
-    for (let index = 1; index < rollingAverages.length; index++) {
+    for (let index = 1; index < sixHourAverages.length; index++) {
         drawLine(
-            getX(plottedSamples[index - 1].timestamp), getY(rollingAverages[index - 1]),
-            getX(plottedSamples[index].timestamp), getY(rollingAverages[index]),
-            averageColor, 3
+            getX(plottedSamples[index - 1].timestamp), getY(sixHourAverages[index - 1]),
+            getX(plottedSamples[index].timestamp), getY(sixHourAverages[index]),
+            sixHourAverageColor, 3
         );
     }
-    if (rollingAverages.length > 0) {
+    for (let index = 1; index < dayAverages.length; index++) {
         drawLine(
-            PLOT.left, getY(rollingAverages[0]),
-            WIDTH - PLOT.right, getY(rollingAverages[rollingAverages.length - 1]),
+            getX(plottedSamples[index - 1].timestamp), getY(dayAverages[index - 1]),
+            getX(plottedSamples[index].timestamp), getY(dayAverages[index]),
+            dayAverageColor, 3
+        );
+    }
+    if (plottedSamples.length > 0) {
+        const getWindowAverage = (start, end, fallback) => {
+            const windowSamples = plottedSamples.filter(sample =>
+                sample.timestamp >= start && sample.timestamp < end
+            );
+            return windowSamples.length
+                ? windowSamples.reduce((total, sample) => total + sample.playerCount, 0)
+                    / windowSamples.length
+                : fallback;
+        };
+        const startAverage = getWindowAverage(
+            rangeStart,
+            rangeStart + TWENTY_FOUR_HOURS_MS,
+            plottedSamples[0].playerCount
+        );
+        const endAverage = getWindowAverage(
+            rangeEnd - TWENTY_FOUR_HOURS_MS,
+            rangeEnd,
+            plottedSamples[plottedSamples.length - 1].playerCount
+        );
+        drawLine(
+            PLOT.left, getY(startAverage),
+            WIDTH - PLOT.right, getY(endAverage),
             trendColor, 2
         );
     }
