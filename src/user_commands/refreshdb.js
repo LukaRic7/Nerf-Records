@@ -10,7 +10,7 @@ const { addDatabaseFooter } = require('../utils/database_footer.js');
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('refreshdb')
-        .setDescription('Refresh the Nerf leaderboard database. Requires special permission!')
+        .setDescription('Refresh the Nerf leaderboard database. Requires special permission.')
         .setContexts(
             InteractionContextType.BotDM,
             InteractionContextType.PrivateChannel,
