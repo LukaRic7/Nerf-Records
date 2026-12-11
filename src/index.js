@@ -9,11 +9,6 @@ const { addDatabaseFooter } = require('./utils/database_footer.js');
 const { startEngagementSampling } = require('./utils/engagement_sampler.js');
 
 const REFRESH_COMMAND_USER_ID = '1212173699281592360';
-const WHITELISTED_USER_IDS = [
-    '1212173699281592360', // Luka
-    '542648116315291648',  // Wilh
-    '821629433601327104',  // Frey
-]
 
 // Create the client instance
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -63,7 +58,7 @@ client.on('interactionCreate', async (interaction) => {
                 await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
                 return;
             }
-        } else if (!WHITELISTED_USER_IDS.includes(interaction.user.id)) {
+        } else if (!await interaction.client.db.isUserRegistered(interaction.user.id)) {
             const embed = new EmbedBuilder()
                 .setColor(0xff0000)
                 .setDescription('You are not internally whitelisted to use this bot.');

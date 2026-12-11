@@ -1,11 +1,11 @@
 version: "3.9"
 
 services:
-  gamble-bot:
+  nerf-records:
     build:
       context: .
       dockerfile: Dockerfile
-    image: gamble-bot:latest
+    image: nerf-records:latest
     restart: unless-stopped
     environment:
       - NODE_ENV=production
@@ -13,7 +13,7 @@ services:
       - APPLICATION_ID=${APPLICATION_ID}
       - PUBLIC_KEY=${PUBLIC_KEY}
     volumes:
-      - /home/gamblebot/data:/app/data
+      - /home/nerfrecords/data:/app/data
     networks:
       - bot-net
 

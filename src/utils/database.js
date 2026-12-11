@@ -64,6 +64,10 @@ class DatabaseManager {
                 last_message_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS whitelisted_users (
+                discord_id TEXT PRIMARY KEY NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS notes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 from_discord_id TEXT NOT NULL,
@@ -544,6 +548,18 @@ class DatabaseManager {
             ON CONFLICT(discord_id) DO UPDATE SET
                 last_message_at = excluded.last_message_at
         `, [String(discordId), lastMessageAt]);
+    }
+
+    async isUserRegistered(discordId) {
+        if (!discordId) {
+            throw new Error('discordId is required');
+        }
+
+        const user = await this.db.get(
+            'SELECT 1 FROM whitelisted_users WHERE discord_id = ?',
+            [String(discordId)]
+        );
+        return Boolean(user);
     }
 
     /**

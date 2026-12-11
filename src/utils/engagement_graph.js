@@ -2,7 +2,7 @@ const zlib = require('node:zlib');
 
 const WIDTH = 1000;
 const HEIGHT = 500;
-const Y_MAXIMUM = 512;
+const Y_MAXIMUM = 650;
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const PLOT = { left: 66, right: 40, top: 24, bottom: 54 };
