@@ -40,7 +40,8 @@ module.exports = {
         .setDescription('Show database, note, and leaderboard statistics.')
         .setContexts(
             InteractionContextType.BotDM,
-            InteractionContextType.PrivateChannel
+            InteractionContextType.PrivateChannel,
+            InteractionContextType.Guild
         ),
 
     async execute(interaction) {

@@ -13,7 +13,8 @@ module.exports = {
         .setDescription('Refresh the Nerf leaderboard database. Requires special permission!')
         .setContexts(
             InteractionContextType.BotDM,
-            InteractionContextType.PrivateChannel
+            InteractionContextType.PrivateChannel,
+            InteractionContextType.Guild
         ),
 
     async execute(interaction) {

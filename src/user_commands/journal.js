@@ -40,7 +40,8 @@ module.exports = {
         )
         .setContexts(
             InteractionContextType.BotDM,
-            InteractionContextType.PrivateChannel
+            InteractionContextType.PrivateChannel,
+            InteractionContextType.Guild
         ),
 
     async execute(interaction) {
