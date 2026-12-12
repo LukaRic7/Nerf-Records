@@ -12,6 +12,14 @@ const SOURCES = [
     { key: 'meat', path: `api/leaderboards/meat?limit=${LEADERBOARD_LIMIT}` },
     { key: 'bones', path: `api/leaderboards/bones?limit=${LEADERBOARD_LIMIT}` }
 ];
+const STEAM_NAME_SOURCE_PRIORITY = new Map([
+    ['kills', 0],
+    ['monthly_kills', 1],
+    ['nesting', 2],
+    ['playtime', 3],
+    ['weekly_nesting', 4],
+    ['weekly_playtime', 5]
+]);
 
 let refreshInProgress = null;
 
@@ -109,6 +117,7 @@ async function refreshLeaderboards(db, sources) {
     const players = new Map();
     const leaderboard = new Map();
     const steamIdByDiscordId = new Map();
+    const steamNameSourcePriority = new Map();
     for (const { source, rows } of successful) {
         for (const row of rows) {
             if (source.key === 'meat' || source.key === 'bones') continue;
@@ -122,8 +131,12 @@ async function refreshLeaderboards(db, sources) {
             const discordId = normalizeId(row.discordId) || getDiscordIdFromAvatar(avatarUrl);
             const discord = discordId ? discordPlayers.get(discordId) : null;
             const player = players.get(steamId) ?? { steam_id: steamId };
-            if (!player.steam_name || source.key === 'kills') {
+            const sourcePriority = STEAM_NAME_SOURCE_PRIORITY.get(source.key);
+            const existingPriority = steamNameSourcePriority.get(steamId);
+            if (sourcePriority !== undefined &&
+                (existingPriority === undefined || sourcePriority < existingPriority)) {
                 player.steam_name = steamName;
+                steamNameSourcePriority.set(steamId, sourcePriority);
             }
             player.discord_id = discordId ?? player.discord_id ?? null;
             player.discord_name = discord?.discord_name ?? player.discord_name ?? null;
