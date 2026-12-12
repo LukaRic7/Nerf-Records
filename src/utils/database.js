@@ -279,7 +279,7 @@ class DatabaseManager {
         `, since ? [since] : []);
     }
 
-    async getEngagementSamples(since = null, maxPoints = 500) {
+    async getEngagementSamples(since = null, maxPoints = 2001) {
         if (maxPoints !== null && (!Number.isInteger(maxPoints) || maxPoints < 1)) {
             throw new Error('maxPoints must be a positive integer or null');
         }
