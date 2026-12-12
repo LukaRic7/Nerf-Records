@@ -2,7 +2,7 @@ const zlib = require('node:zlib');
 
 const WIDTH = 1000;
 const HEIGHT = 500;
-const Y_MAXIMUM = 650;
+const Y_MAXIMUM = 50*13;
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const PLOT = { left: 66, right: 40, top: 24, bottom: 54 };
@@ -124,9 +124,8 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
     const gridColor = [225, 230, 235];
     const labelColor = [100, 110, 120];
 
-    for (let tick = 0; tick <= 8; tick++) {
-        const y = PLOT.top + Math.round(plotHeight * tick / 8);
-        const value = Y_MAXIMUM * (8 - tick) / 8;
+    for (let value = 0; value <= Y_MAXIMUM; value += 50) {
+        const y = HEIGHT - PLOT.bottom - Math.round(plotHeight * value / Y_MAXIMUM);
         drawLine(PLOT.left, y, WIDTH - PLOT.right, y, gridColor);
         const label = String(value);
         drawNumber(label, PLOT.left - 8 - label.length * 4, y - 2, labelColor);
