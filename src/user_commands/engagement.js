@@ -40,9 +40,27 @@ async function getPlayerGain(db, now, milliseconds) {
     const samples = await db.getEngagementSamples(rangeStart, null);
     if (samples.length < 2) return null;
 
-    const firstCount = Number(samples[0].player_count);
-    const lastCount = Number(samples[samples.length - 1].player_count);
-    return lastCount - firstCount;
+    const points = samples.map(sample => ({
+        timestamp: Date.parse(sample.sampled_at),
+        count: Number(sample.player_count)
+    }));
+    const start = points[0].timestamp;
+    const meanTime = points.reduce(
+        (total, point) => total + point.timestamp - start, 0
+    ) / points.length;
+    const meanCount = points.reduce((total, point) => total + point.count, 0)
+        / points.length;
+    let covariance = 0;
+    let timeVariance = 0;
+
+    for (const point of points) {
+        const timeOffset = point.timestamp - start - meanTime;
+        covariance += timeOffset * (point.count - meanCount);
+        timeVariance += timeOffset * timeOffset;
+    }
+
+    if (timeVariance === 0) return null;
+    return covariance / timeVariance * milliseconds;
 }
 
 async function getEngagementExtremes(db, since) {
@@ -158,17 +176,17 @@ module.exports = {
                     inline: true
                 },
                 {
-                    name: 'Weekly player gain',
+                    name: 'Weekly player gain trend',
                     value: formatPlayerGain(weeklyGain),
                     inline: true
                 },
                 {
-                    name: 'Monthly player gain',
+                    name: 'Monthly player gain trend',
                     value: formatPlayerGain(monthlyGain),
                     inline: true
                 },
                 {
-                    name: 'Yearly player gain',
+                    name: 'Yearly player gain trend',
                     value: formatPlayerGain(yearlyGain),
                     inline: true
                 }
