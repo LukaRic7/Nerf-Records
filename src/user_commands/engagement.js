@@ -29,6 +29,22 @@ function getMedian(values) {
         : (ordered[middle - 1] + ordered[middle]) / 2;
 }
 
+function formatPlayerGain(value) {
+    if (value === null) return 'N/A';
+    const sign = value > 0 ? '+' : '';
+    return `${sign}${formatPlayers(value)} players`;
+}
+
+async function getPlayerGain(db, now, milliseconds) {
+    const rangeStart = new Date(now - milliseconds).toISOString();
+    const samples = await db.getEngagementSamples(rangeStart, null);
+    if (samples.length < 2) return null;
+
+    const firstCount = Number(samples[0].player_count);
+    const lastCount = Number(samples[samples.length - 1].player_count);
+    return lastCount - firstCount;
+}
+
 async function getEngagementExtremes(db, since) {
     if (typeof db.getEngagementExtremes === 'function') {
         return db.getEngagementExtremes(since);
@@ -92,6 +108,11 @@ module.exports = {
                 rangeStart === null ? null : new Date(rangeStart).toISOString()
             )
         ]);
+        const [weeklyGain, monthlyGain, yearlyGain] = await Promise.all([
+            getPlayerGain(db, now, 7 * 24 * 60 * 60 * 1000),
+            getPlayerGain(db, now, 30 * 24 * 60 * 60 * 1000),
+            getPlayerGain(db, now, 365 * 24 * 60 * 60 * 1000)
+        ]);
         const periodCounts = periodSamples.map(sample => Number(sample.player_count));
         const graphStart = rangeStart ?? (
             samples.length ? Date.parse(samples[0].sampled_at) : now
@@ -134,6 +155,21 @@ module.exports = {
                 {
                     name: `${period.label} low`,
                     value: periodExtremes.low === null ? 'N/A' : `${formatPlayers(periodExtremes.low)} players`,
+                    inline: true
+                },
+                {
+                    name: 'Weekly player gain',
+                    value: formatPlayerGain(weeklyGain),
+                    inline: true
+                },
+                {
+                    name: 'Monthly player gain',
+                    value: formatPlayerGain(monthlyGain),
+                    inline: true
+                },
+                {
+                    name: 'Yearly player gain',
+                    value: formatPlayerGain(yearlyGain),
                     inline: true
                 }
             )
