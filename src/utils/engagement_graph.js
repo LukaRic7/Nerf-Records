@@ -57,7 +57,58 @@ function pngChunk(type, data) {
     return chunk;
 }
 
-function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
+function getPeriodMarkerTimestamps(periodKey, rangeStart, rangeEnd) {
+    const markers = [];
+    const hour = 60 * 60 * 1000;
+    const day = 24 * hour;
+
+    if (periodKey === '1d') {
+        let timestamp = Math.ceil(rangeStart / hour) * hour;
+        while (timestamp <= rangeEnd) {
+            markers.push(timestamp);
+            timestamp += hour;
+        }
+        return markers;
+    }
+    if (periodKey === '7d') {
+        const startDate = new Date(rangeStart);
+        startDate.setUTCHours(0, 0, 0, 0);
+        let timestamp = startDate.getTime();
+        if (timestamp < rangeStart) timestamp += day;
+        while (timestamp <= rangeEnd) {
+            markers.push(timestamp);
+            timestamp += day;
+        }
+        return markers;
+    }
+    if (periodKey === '1m' || periodKey === '6m') {
+        const startDate = new Date(rangeStart);
+        startDate.setUTCHours(0, 0, 0, 0);
+        let timestamp = startDate.getTime();
+        const daysUntilMonday = (1 - startDate.getUTCDay() + 7) % 7;
+        timestamp += daysUntilMonday * day;
+        if (timestamp < rangeStart) timestamp += 7 * day;
+        while (timestamp <= rangeEnd) {
+            markers.push(timestamp);
+            timestamp += 7 * day;
+        }
+        return markers;
+    }
+
+    const startDate = new Date(rangeStart);
+    const monthStart = Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1);
+    let timestamp = monthStart < rangeStart
+        ? Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 1)
+        : monthStart;
+    while (timestamp <= rangeEnd) {
+        const date = new Date(timestamp);
+        markers.push(timestamp);
+        timestamp = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+    }
+    return markers;
+}
+
+function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now(), periodKey = 'alltime') {
     const pixels = Buffer.alloc(WIDTH * HEIGHT * 4);
     for (let offset = 0; offset < pixels.length; offset += 4) {
         pixels[offset] = 255;
@@ -164,6 +215,21 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
         );
     }
 
+    const markerColor = [185, 195, 205];
+    for (const timestamp of getPeriodMarkerTimestamps(periodKey, rangeStart, rangeEnd)) {
+        const x = PLOT.left + Math.round(
+            plotWidth * Math.max(0, Math.min(1, (timestamp - rangeStart) / rangeDuration))
+        );
+        drawLine(
+            x,
+            PLOT.top,
+            x,
+            HEIGHT - PLOT.bottom,
+            markerColor,
+            1
+        );
+    }
+
     const plottedSamples = samples.map(sample => ({
         timestamp: Date.parse(sample.sampled_at),
         playerCount: Number(sample.player_count)
@@ -225,24 +291,31 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
         );
     }
     if (plottedSamples.length > 0) {
-        const getWindowAverage = (start, end, fallback) => {
-            const windowSamples = plottedSamples.filter(sample =>
-                sample.timestamp >= start && sample.timestamp < end
-            );
-            return windowSamples.length
-                ? windowSamples.reduce((total, sample) => total + sample.playerCount, 0)
-                    / windowSamples.length
-                : fallback;
-        };
-        const startAverage = getWindowAverage(
-            rangeStart,
-            rangeStart + TWENTY_FOUR_HOURS_MS,
-            plottedSamples[0].playerCount
+        const trendPoints = plottedSamples.map((sample, index) => ({
+            timestamp: sample.timestamp,
+            average: dayAverages[index]
+        }));
+        const trendStart = trendPoints[0].timestamp;
+        const meanTime = trendPoints.reduce(
+            (total, point) => total + point.timestamp - trendStart, 0
+        ) / trendPoints.length;
+        const meanAverage = trendPoints.reduce(
+            (total, point) => total + point.average, 0
+        ) / trendPoints.length;
+        let covariance = 0;
+        let timeVariance = 0;
+        for (const point of trendPoints) {
+            const timeOffset = point.timestamp - trendStart - meanTime;
+            covariance += timeOffset * (point.average - meanAverage);
+            timeVariance += timeOffset * timeOffset;
+        }
+        const slope = timeVariance === 0 ? 0 : covariance / timeVariance;
+        const intercept = meanAverage - slope * meanTime;
+        const startAverage = intercept + slope * (
+            rangeStart - trendStart
         );
-        const endAverage = getWindowAverage(
-            rangeEnd - TWENTY_FOUR_HOURS_MS,
-            rangeEnd,
-            plottedSamples[plottedSamples.length - 1].playerCount
+        const endAverage = intercept + slope * (
+            rangeEnd - trendStart
         );
         drawLine(
             PLOT.left, getY(startAverage),
@@ -271,4 +344,4 @@ function createEngagementGraph(samples, rangeStart, rangeEnd = Date.now()) {
     ]);
 }
 
-module.exports = { createEngagementGraph };
+module.exports = { createEngagementGraph, getPeriodMarkerTimestamps };

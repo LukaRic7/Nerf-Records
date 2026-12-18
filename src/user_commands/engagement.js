@@ -40,10 +40,22 @@ async function getPlayerGain(db, now, milliseconds) {
     const samples = await db.getEngagementSamples(rangeStart, null);
     if (samples.length < 2) return null;
 
-    const points = samples.map(sample => ({
-        timestamp: Date.parse(sample.sampled_at),
-        count: Number(sample.player_count)
+    const buckets = new Map();
+    for (const sample of samples) {
+        const timestamp = Date.parse(sample.sampled_at);
+        const dayStart = Math.floor(timestamp / (24 * 60 * 60 * 1000))
+            * 24 * 60 * 60 * 1000;
+        const bucket = buckets.get(dayStart) ?? { timestamp: dayStart, total: 0, count: 0 };
+        bucket.total += Number(sample.player_count);
+        bucket.count++;
+        buckets.set(dayStart, bucket);
+    }
+    const points = [...buckets.values()].map(bucket => ({
+        timestamp: bucket.timestamp,
+        count: bucket.total / bucket.count
     }));
+    if (points.length < 2) return null;
+
     const start = points[0].timestamp;
     const meanTime = points.reduce(
         (total, point) => total + point.timestamp - start, 0
@@ -135,7 +147,7 @@ module.exports = {
         const graphStart = rangeStart ?? (
             samples.length ? Date.parse(samples[0].sampled_at) : now
         );
-        const graph = createEngagementGraph(samples, graphStart, now);
+        const graph = createEngagementGraph(samples, graphStart, now, periodKey);
         const attachment = new AttachmentBuilder(graph, { name: 'engagement.png' });
         const embed = new EmbedBuilder()
             .setColor(0x3498db)
@@ -198,5 +210,6 @@ module.exports = {
             embeds: [embed],
             files: [attachment]
         });
-    }
+    },
+    getPlayerGain
 };
