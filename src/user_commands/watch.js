@@ -16,8 +16,8 @@ const DINOSAUR_LIMITS = new Map([
     ['Omniraptor', 40],
     ['Triceratops', 30]
 ]);
-const MAX_FETCHES = 30;
-const FETCH_INTERVAL_MS = 10_000;
+const MAX_FETCHES = 60;
+const FETCH_INTERVAL_MS = 5_000;
 const activeWatches = new Map();
 let pollingLoopRunning = false;
 
