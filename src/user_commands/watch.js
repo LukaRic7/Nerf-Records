@@ -4,17 +4,19 @@ const {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
-    InteractionContextType
+    InteractionContextType,
+    MessageFlags
 } = require('discord.js');
 const NerfApi = require('../utils/nerf_api.js');
 
 const DINOSAUR_LIMITS = new Map([
-    ['Tyrannosaurus', 15],
-    ['Deinosuchus', 25],
     ['Allosaurus', 25],
+    ['Baryonyx', 50]
     ['Ceratosaurus', 38],
+    ['Deinosuchus', 25],
     ['Omniraptor', 40],
-    ['Triceratops', 30]
+    ['Triceratops', 30],
+    ['Tyrannosaurus', 15],
 ]);
 const MAX_FETCHES = 60;
 const FETCH_INTERVAL_MS = 5_000;
@@ -49,6 +51,24 @@ function createWatchComponents(watch) {
             .setLabel('Stop watch')
             .setStyle(ButtonStyle.Danger)
     )];
+}
+
+async function notifyWatchAvailable(watch) {
+    const availableAt = Math.floor(Date.now() / 1000);
+    const embed = new EmbedBuilder()
+        .setColor(0x2ecc71)
+        .setTitle('\u2705 Space available')
+        .setDescription(
+            `There is space available for **${watch.species}** as of <t:${availableAt}:R>.`
+        )
+        .setFooter({ text: 'EU server' });
+
+    await watch.interaction.followUp({
+        content: `<@${watch.interaction.user.id}>`,
+        embeds: [embed],
+        flags: MessageFlags.Ephemeral,
+        allowedMentions: { users: [watch.interaction.user.id] }
+    });
 }
 
 function queueWatchUpdate(watch) {
@@ -116,6 +136,13 @@ async function runPollingLoop() {
                 watch.collector?.stop('finished');
             }
             await queueWatchUpdate(watch);
+            if (watch.status === 'AVAILABLE') {
+                try {
+                    await notifyWatchAvailable(watch);
+                } catch (error) {
+                    console.error(`[Watch] Could not notify /watch ${watch.species} user:`, error);
+                }
+            }
         }
 
         if (activeWatches.size > 0) {
