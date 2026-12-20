@@ -11,12 +11,12 @@ const NerfApi = require('../utils/nerf_api.js');
 
 const DINOSAUR_LIMITS = new Map([
     ['Allosaurus', 25],
-    ['Baryonyx', 50]
+    ['Baryonyx', 50],
     ['Ceratosaurus', 38],
     ['Deinosuchus', 25],
     ['Omniraptor', 40],
     ['Triceratops', 30],
-    ['Tyrannosaurus', 15],
+    ['Tyrannosaurus', 15]
 ]);
 const MAX_FETCHES = 60;
 const FETCH_INTERVAL_MS = 5_000;
