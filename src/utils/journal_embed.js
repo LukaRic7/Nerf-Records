@@ -20,9 +20,12 @@ function formatNumber(value) {
     return Number(value ?? 0).toLocaleString('en-US');
 }
 
-function rankValue(rank, value, suffix) {
+function rankValue(rank, value, suffix, kdRatio) {
     if (rank === null || rank === undefined) return '**#-** → Not ranked';
-    return `**#${formatNumber(rank)}** → ${formatNumber(value)} ${suffix}`;
+    const ratioText = kdRatio !== null && kdRatio !== undefined
+        ? ` (${Number(kdRatio).toFixed(2)} kdr)`
+        : '';
+    return `**#${formatNumber(rank)}** → ${formatNumber(value)} ${suffix}${ratioText}`;
 }
 
 async function createJournalEmbed(db, player, identifier) {
@@ -70,7 +73,9 @@ async function createJournalEmbed(db, player, identifier) {
         .addFields(
             {
                 name: '🔪  All-time Kills',
-                value: rankValue(leaderboard?.kills_rank, leaderboard?.kills, 'Kills'),
+                value: rankValue(
+                    leaderboard?.kills_rank, leaderboard?.kills, 'Kills', leaderboard?.kd_ratio
+                ),
                 inline: true
             },
             {
@@ -90,7 +95,8 @@ async function createJournalEmbed(db, player, identifier) {
             {
                 name: '🔪  Monthly Kills',
                 value: rankValue(
-                    leaderboard?.monthly_kills_rank, leaderboard?.monthly_kills, 'Kills'
+                    leaderboard?.monthly_kills_rank, leaderboard?.monthly_kills, 'Kills',
+                    leaderboard?.monthly_kd_ratio
                 ),
                 inline: true
             },

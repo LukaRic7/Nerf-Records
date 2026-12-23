@@ -110,6 +110,7 @@ class DatabaseManager {
                     CHECK (meat >= 0),
                 kills INTEGER NOT NULL DEFAULT 0
                     CHECK (kills >= 0),
+                kd_ratio REAL,
                 deaths INTEGER NOT NULL DEFAULT 0
                     CHECK (deaths >= 0),
                 favorite_dino TEXT,
@@ -127,6 +128,7 @@ class DatabaseManager {
                 playtime_rank INTEGER,
                 monthly_kills INTEGER NOT NULL DEFAULT 0
                     CHECK (monthly_kills >= 0),
+                monthly_kd_ratio REAL,
                 monthly_deaths INTEGER NOT NULL DEFAULT 0
                     CHECK (monthly_deaths >= 0),
                 monthly_favorite_dino TEXT,
@@ -212,9 +214,11 @@ class DatabaseManager {
         const leaderboardColumns = await this.db.all('PRAGMA table_info(leaderboard)');
         const leaderboardMigrations = {
             kills_rank: 'INTEGER',
+            kd_ratio: 'REAL',
             nesting_rank: 'INTEGER',
             playtime_rank: 'INTEGER',
             monthly_kills: 'INTEGER NOT NULL DEFAULT 0 CHECK (monthly_kills >= 0)',
+            monthly_kd_ratio: 'REAL',
             monthly_deaths: 'INTEGER NOT NULL DEFAULT 0 CHECK (monthly_deaths >= 0)',
             monthly_favorite_dino: 'TEXT',
             monthly_kills_rank: 'INTEGER',
@@ -386,10 +390,10 @@ class DatabaseManager {
         }
 
         const allowed = [
-            'discord_id', 'bones', 'meat', 'kills', 'deaths', 'favorite_dino', 'babies',
+            'discord_id', 'bones', 'meat', 'kills', 'kd_ratio', 'deaths', 'favorite_dino', 'babies',
             'nest_points', 'most_nested_dino', 'most_nested_count', 'playtime_minutes',
             'kills_rank', 'nesting_rank', 'playtime_rank', 'monthly_kills',
-            'monthly_deaths', 'monthly_favorite_dino', 'monthly_kills_rank',
+            'monthly_kd_ratio', 'monthly_deaths', 'monthly_favorite_dino', 'monthly_kills_rank',
             'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
             'weekly_most_nested_count', 'weekly_nesting_rank', 'weekly_playtime_minutes',
             'weekly_playtime_rank', 'meat_rank', 'bones_rank'
@@ -1019,10 +1023,10 @@ class DatabaseManager {
                 'steam_id', 'steam_name', 'discord_id', 'discord_name', 'discord_avatar_url'
             ],
             leaderboard: [
-                'steam_id', 'discord_id', 'bones', 'meat', 'kills', 'deaths', 'favorite_dino',
+                'steam_id', 'discord_id', 'bones', 'meat', 'kills', 'kd_ratio', 'deaths', 'favorite_dino',
                 'babies', 'nest_points', 'most_nested_dino', 'most_nested_count',
                 'playtime_minutes', 'kills_rank', 'nesting_rank', 'playtime_rank', 'meat_rank',
-                'monthly_kills', 'monthly_deaths', 'monthly_favorite_dino',
+                'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths', 'monthly_favorite_dino',
                 'monthly_kills_rank', 'weekly_babies', 'weekly_nest_points',
                 'weekly_most_nested_dino', 'weekly_most_nested_count', 'weekly_nesting_rank',
                 'weekly_playtime_minutes', 'weekly_playtime_rank', 'bones_rank',

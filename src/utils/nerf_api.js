@@ -77,6 +77,16 @@ function numericValue(value, label) {
     return Math.round(number);
 }
 
+function floatValue(value, label) {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) {
+        throw new Error(`Invalid ${label} value from Nerf API`);
+    }
+
+    return Math.round(number * 100) / 100;
+}
+
 async function refreshLeaderboards(db, sources) {
     const results = await Promise.allSettled(sources.map(async source => ({
         source, rows: await fetchLeaderboard(source)
@@ -149,6 +159,7 @@ async function refreshLeaderboards(db, sources) {
             switch (source.key) {
                 case 'kills':
                     entry.kills = numericValue(row.kills, 'kills');
+                    entry.kd_ratio = floatValue(row.kdRatio, 'kills K/D ratio');
                     entry.deaths = numericValue(row.deaths, 'deaths');
                     entry.favorite_dino = row.favoriteDino ?? null;
                     entry.kills_rank = numericValue(row.rank, 'kills rank');
@@ -166,6 +177,7 @@ async function refreshLeaderboards(db, sources) {
                     break;
                 case 'monthly_kills':
                     entry.monthly_kills = numericValue(row.kills, 'monthly kills');
+                    entry.monthly_kd_ratio = floatValue(row.kdRatio, 'monthly kills K/D ratio');
                     entry.monthly_deaths = numericValue(row.deaths, 'monthly deaths');
                     entry.monthly_favorite_dino = row.favoriteDino ?? null;
                     entry.monthly_kills_rank = numericValue(row.rank, 'monthly kills rank');
