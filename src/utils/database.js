@@ -674,6 +674,79 @@ class DatabaseManager {
         await this.db.exec('BEGIN IMMEDIATE');
         try {
             const skippedLeaderboardSteamIds = new Set();
+
+            const sourceClearing = {
+                monthly_kills: {
+                    fields: [
+                        'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths',
+                        'monthly_favorite_dino', 'monthly_kills_rank'
+                    ],
+                    entryFields: [
+                        'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths',
+                        'monthly_favorite_dino', 'monthly_kills_rank'
+                    ],
+                    timestampFields: [
+                        'monthly_updated_at', 'monthly_kills_updated_at'
+                    ]
+                },
+                weekly_nesting: {
+                    fields: [
+                        'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
+                        'weekly_most_nested_count', 'weekly_nesting_rank'
+                    ],
+                    entryFields: [
+                        'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
+                        'weekly_most_nested_count', 'weekly_nesting_rank'
+                    ],
+                    timestampFields: ['weekly_nesting_updated_at']
+                },
+                weekly_playtime: {
+                    fields: ['weekly_playtime_minutes', 'weekly_playtime_rank'],
+                    entryFields: ['weekly_playtime_minutes', 'weekly_playtime_rank'],
+                    timestampFields: ['weekly_playtime_updated_at']
+                }
+            };
+
+            for (const source of updatedSources) {
+                const clearing = sourceClearing[source];
+                if (!clearing) continue;
+
+                const returnedSteamIds = new Set(entries
+                    .filter(entry => clearing.entryFields.some(field =>
+                        Object.prototype.hasOwnProperty.call(entry, field)
+                    ))
+                    .map(entry => String(entry.steam_id)));
+
+                const assignments = [
+                    ...clearing.fields.map(field => {
+                        if (field === 'monthly_favorite_dino' ||
+                            field === 'weekly_most_nested_dino' ||
+                            field.endsWith('_kd_ratio')) {
+                            return `"${field}" = NULL`;
+                        }
+                        if (field === 'monthly_kills_rank' || field === 'weekly_nesting_rank' ||
+                            field === 'weekly_playtime_rank') {
+                            return `"${field}" = NULL`;
+                        }
+                        return `"${field}" = 0`;
+                    }),
+                    ...clearing.timestampFields.map(field => `"${field}" = NULL`)
+                ];
+
+                if (returnedSteamIds.size === 0) {
+                    await this.db.run(
+                        `UPDATE leaderboard SET ${assignments.join(', ')}`
+                    );
+                } else {
+                    const placeholders = [...returnedSteamIds].map(() => '?').join(', ');
+                    await this.db.run(
+                        `UPDATE leaderboard SET ${assignments.join(', ')} `
+                        + `WHERE steam_id NOT IN (${placeholders})`,
+                        [...returnedSteamIds]
+                    );
+                }
+            }
+
             const playerStatement = await this.db.prepare(`
                 INSERT INTO players (
                     steam_id, steam_name, discord_id, discord_name, discord_avatar_url
@@ -1113,7 +1186,7 @@ class DatabaseManager {
         const result = { ...entry };
 
         if (!isTimestampInPeriod(
-            entry.monthly_kills_updated_at || entry.monthly_updated_at,
+            entry.monthly_kills_updated_at,
             monthStart
         )) {
             result.monthly_kills = 0;
@@ -1124,7 +1197,7 @@ class DatabaseManager {
         }
 
         if (!isTimestampInPeriod(
-            entry.weekly_nesting_updated_at || entry.weekly_updated_at,
+            entry.weekly_nesting_updated_at,
             weekStart
         )) {
             result.weekly_babies = 0;
@@ -1135,7 +1208,7 @@ class DatabaseManager {
         }
 
         if (!isTimestampInPeriod(
-            entry.weekly_playtime_updated_at || entry.weekly_updated_at,
+            entry.weekly_playtime_updated_at,
             weekStart
         )) {
             result.weekly_playtime_minutes = 0;
