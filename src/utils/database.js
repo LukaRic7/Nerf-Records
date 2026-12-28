@@ -3,6 +3,23 @@ const { open } = require('sqlite');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
+function getUtcMonthStart(now = new Date()) {
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+function getUtcWeekStart(now = new Date()) {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const daysSinceMonday = (start.getUTCDay() + 6) % 7;
+    start.setUTCDate(start.getUTCDate() - daysSinceMonday);
+    return start;
+}
+
+function isTimestampInPeriod(timestamp, periodStart) {
+    if (!timestamp) return false;
+    const updatedAt = Date.parse(timestamp);
+    return Number.isFinite(updatedAt) && updatedAt >= periodStart.getTime();
+}
+
 /**
  * Manager class for communicating with the database.
  */
@@ -104,6 +121,12 @@ class DatabaseManager {
             CREATE TABLE IF NOT EXISTS leaderboard (
                 steam_id TEXT PRIMARY KEY NOT NULL,
                 discord_id TEXT,
+                updated_at TEXT,
+                monthly_updated_at TEXT,
+                monthly_kills_updated_at TEXT,
+                weekly_updated_at TEXT,
+                weekly_nesting_updated_at TEXT,
+                weekly_playtime_updated_at TEXT,
                 bones INTEGER NOT NULL DEFAULT 0
                     CHECK (bones >= 0),
                 meat INTEGER NOT NULL DEFAULT 0
@@ -213,6 +236,12 @@ class DatabaseManager {
 
         const leaderboardColumns = await this.db.all('PRAGMA table_info(leaderboard)');
         const leaderboardMigrations = {
+            updated_at: 'TEXT',
+            monthly_updated_at: 'TEXT',
+            monthly_kills_updated_at: 'TEXT',
+            weekly_updated_at: 'TEXT',
+            weekly_nesting_updated_at: 'TEXT',
+            weekly_playtime_updated_at: 'TEXT',
             kills_rank: 'INTEGER',
             kd_ratio: 'REAL',
             nesting_rank: 'INTEGER',
@@ -239,6 +268,38 @@ class DatabaseManager {
                 await this.db.exec(`ALTER TABLE leaderboard ADD COLUMN ${column} ${definition}`);
             }
         }
+        await this.db.exec(`
+            UPDATE leaderboard
+            SET
+                updated_at = COALESCE(updated_at, (SELECT leaderboard_updated_at FROM metadata WHERE id = 1)),
+                monthly_updated_at = COALESCE(
+                    monthly_updated_at,
+                    (SELECT monthly_kills_updated_at FROM metadata WHERE id = 1)
+                ),
+                monthly_kills_updated_at = COALESCE(
+                    monthly_kills_updated_at,
+                    (SELECT monthly_kills_updated_at FROM metadata WHERE id = 1)
+                ),
+                weekly_updated_at = COALESCE(
+                    weekly_updated_at,
+                    (SELECT
+                        CASE
+                            WHEN weekly_nesting_updated_at >= weekly_playtime_updated_at
+                                THEN weekly_nesting_updated_at
+                            ELSE weekly_playtime_updated_at
+                        END
+                    FROM metadata WHERE id = 1)
+                ),
+                weekly_nesting_updated_at = COALESCE(
+                    weekly_nesting_updated_at,
+                    (SELECT weekly_nesting_updated_at FROM metadata WHERE id = 1)
+                ),
+                weekly_playtime_updated_at = COALESCE(
+                    weekly_playtime_updated_at,
+                    (SELECT weekly_playtime_updated_at FROM metadata WHERE id = 1)
+                )
+            WHERE EXISTS (SELECT 1 FROM metadata WHERE id = 1);
+        `);
         const metadataColumns = await this.db.all('PRAGMA table_info(metadata)');
         for (const column of [
             'kills_updated_at', 'nesting_updated_at', 'playtime_updated_at',
@@ -396,10 +457,46 @@ class DatabaseManager {
             'monthly_kd_ratio', 'monthly_deaths', 'monthly_favorite_dino', 'monthly_kills_rank',
             'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
             'weekly_most_nested_count', 'weekly_nesting_rank', 'weekly_playtime_minutes',
-            'weekly_playtime_rank', 'meat_rank', 'bones_rank'
+            'weekly_playtime_rank', 'meat_rank', 'bones_rank',
+            'updated_at', 'monthly_updated_at', 'monthly_kills_updated_at',
+            'weekly_updated_at', 'weekly_nesting_updated_at', 'weekly_playtime_updated_at'
         ];
 
         const supplied = allowed.filter(key => Object.prototype.hasOwnProperty.call(fields, key));
+        const timestamp = new Date().toISOString();
+        if (!supplied.includes('updated_at')) supplied.push('updated_at');
+        if (!supplied.includes('monthly_updated_at') &&
+            supplied.some(key => key.startsWith('monthly_') && !key.endsWith('_updated_at'))) {
+            supplied.push('monthly_updated_at');
+        }
+        if (!supplied.includes('monthly_kills_updated_at') &&
+            supplied.some(key => key.startsWith('monthly_') && !key.endsWith('_updated_at'))) {
+            supplied.push('monthly_kills_updated_at');
+        }
+        if (!supplied.includes('weekly_updated_at') &&
+            supplied.some(key => key.startsWith('weekly_') && !key.endsWith('_updated_at'))) {
+            supplied.push('weekly_updated_at');
+        }
+        if (!supplied.includes('weekly_nesting_updated_at') &&
+            supplied.some(key => ['weekly_babies', 'weekly_nest_points',
+                'weekly_most_nested_dino', 'weekly_most_nested_count', 'weekly_nesting_rank']
+                .includes(key))) {
+            supplied.push('weekly_nesting_updated_at');
+        }
+        if (!supplied.includes('weekly_playtime_updated_at') &&
+            supplied.some(key => key === 'weekly_playtime_minutes' ||
+                key === 'weekly_playtime_rank')) {
+            supplied.push('weekly_playtime_updated_at');
+        }
+        for (const timestampColumn of [
+            'updated_at', 'monthly_updated_at', 'monthly_kills_updated_at',
+            'weekly_updated_at', 'weekly_nesting_updated_at', 'weekly_playtime_updated_at'
+        ]) {
+            if (supplied.includes(timestampColumn) &&
+                !Object.prototype.hasOwnProperty.call(fields, timestampColumn)) {
+                fields[timestampColumn] = timestamp;
+            }
+        }
 
         const existing = await this.db.get(
             'SELECT steam_id FROM leaderboard WHERE steam_id = ?',
@@ -1001,13 +1098,51 @@ class DatabaseManager {
     async getLeaderboardEntry(steam_id) {
         if (!steam_id) throw new Error('steam_id is required');
     
-        return this.db.get(`
+        const entry = await this.db.get(`
             SELECT p.steam_name, p.discord_name, l.*
             FROM leaderboard l
             JOIN players p ON p.steam_id = l.steam_id
             WHERE l.steam_id = ?`,
             [steam_id]
         );
+        if (!entry) return undefined;
+
+        const now = new Date();
+        const monthStart = getUtcMonthStart(now);
+        const weekStart = getUtcWeekStart(now);
+        const result = { ...entry };
+
+        if (!isTimestampInPeriod(
+            entry.monthly_kills_updated_at || entry.monthly_updated_at,
+            monthStart
+        )) {
+            result.monthly_kills = 0;
+            result.monthly_kd_ratio = null;
+            result.monthly_deaths = 0;
+            result.monthly_favorite_dino = null;
+            result.monthly_kills_rank = null;
+        }
+
+        if (!isTimestampInPeriod(
+            entry.weekly_nesting_updated_at || entry.weekly_updated_at,
+            weekStart
+        )) {
+            result.weekly_babies = 0;
+            result.weekly_nest_points = 0;
+            result.weekly_most_nested_dino = null;
+            result.weekly_most_nested_count = 0;
+            result.weekly_nesting_rank = null;
+        }
+
+        if (!isTimestampInPeriod(
+            entry.weekly_playtime_updated_at || entry.weekly_updated_at,
+            weekStart
+        )) {
+            result.weekly_playtime_minutes = 0;
+            result.weekly_playtime_rank = null;
+        }
+
+        return result;
     }
     
     /**
@@ -1024,6 +1159,8 @@ class DatabaseManager {
             ],
             leaderboard: [
                 'steam_id', 'discord_id', 'bones', 'meat', 'kills', 'kd_ratio', 'deaths', 'favorite_dino',
+                'updated_at', 'monthly_updated_at', 'monthly_kills_updated_at',
+                'weekly_updated_at', 'weekly_nesting_updated_at', 'weekly_playtime_updated_at',
                 'babies', 'nest_points', 'most_nested_dino', 'most_nested_count',
                 'playtime_minutes', 'kills_rank', 'nesting_rank', 'playtime_rank', 'meat_rank',
                 'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths', 'monthly_favorite_dino',

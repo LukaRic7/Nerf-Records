@@ -156,6 +156,7 @@ async function refreshLeaderboards(db, sources) {
 
             const entry = leaderboard.get(steamId) ?? { steam_id: steamId };
             if (player.discord_id) entry.discord_id = player.discord_id;
+            entry.updated_at = new Date().toISOString();
             switch (source.key) {
                 case 'kills':
                     entry.kills = numericValue(row.kills, 'kills');
@@ -176,6 +177,8 @@ async function refreshLeaderboards(db, sources) {
                     entry.playtime_rank = numericValue(row.rank, 'playtime rank');
                     break;
                 case 'monthly_kills':
+                    entry.monthly_updated_at = new Date().toISOString();
+                    entry.monthly_kills_updated_at = new Date().toISOString();
                     entry.monthly_kills = numericValue(row.kills, 'monthly kills');
                     entry.monthly_kd_ratio = floatValue(row.kdRatio, 'monthly kills K/D ratio');
                     entry.monthly_deaths = numericValue(row.deaths, 'monthly deaths');
@@ -183,6 +186,8 @@ async function refreshLeaderboards(db, sources) {
                     entry.monthly_kills_rank = numericValue(row.rank, 'monthly kills rank');
                     break;
                 case 'weekly_nesting':
+                    entry.weekly_updated_at = new Date().toISOString();
+                    entry.weekly_nesting_updated_at = new Date().toISOString();
                     entry.weekly_babies = numericValue(row.babies, 'weekly babies');
                     entry.weekly_nest_points = numericValue(row.points, 'weekly nest points');
                     entry.weekly_most_nested_dino = row.mostNestedDino ?? null;
@@ -192,6 +197,8 @@ async function refreshLeaderboards(db, sources) {
                     entry.weekly_nesting_rank = numericValue(row.rank, 'weekly nesting rank');
                     break;
                 case 'weekly_playtime':
+                    entry.weekly_updated_at = new Date().toISOString();
+                    entry.weekly_playtime_updated_at = new Date().toISOString();
                     entry.weekly_playtime_minutes = numericValue(row.totalMinutes, 'weekly playtime');
                     entry.weekly_playtime_rank = numericValue(row.rank, 'weekly playtime rank');
                     break;
