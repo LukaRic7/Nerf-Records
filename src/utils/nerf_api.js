@@ -276,7 +276,7 @@ async function refreshIfStale(db) {
         });
 }
 
-async function refreshDatabase(db) {
+async function refreshDatabase(db, sourceKey) {
     if (refreshInProgress) {
         try {
             await refreshInProgress;
@@ -285,7 +285,14 @@ async function refreshDatabase(db) {
         }
     }
 
-    const refresh = refreshLeaderboards(db, SOURCES);
+    const sources = sourceKey
+        ? SOURCES.filter(source => source.key === sourceKey)
+        : SOURCES;
+    if (sourceKey && sources.length === 0) {
+        throw new Error(`Invalid leaderboard source: ${sourceKey}`);
+    }
+
+    const refresh = refreshLeaderboards(db, sources);
     refreshInProgress = refresh;
     try {
         return await refresh;
