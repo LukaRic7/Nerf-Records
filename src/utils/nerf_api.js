@@ -128,13 +128,19 @@ async function refreshLeaderboards(db, sources) {
     const leaderboard = new Map();
     const steamIdByDiscordId = new Map();
     const steamNameSourcePriority = new Map();
+    const invalidSources = new Set();
     for (const { source, rows } of successful) {
-        for (const row of rows) {
+        for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+            const row = rows[rowIndex];
             if (source.key === 'meat' || source.key === 'bones') continue;
-            const steamName = row.playerName;
-            const steamId = normalizeId(row.steamId);
-            if (!steamId || !steamName) {
-                throw new Error(`${source.key} leaderboard contains a row without Steam identity`);
+            const steamName = row?.playerName;
+            const steamId = normalizeId(row?.steamId);
+            if (!steamId || typeof steamName !== 'string' || !steamName.trim()) {
+                invalidSources.add(source.key);
+                console.error(
+                    `[Nerf API] Skipping ${source.key} leaderboard row ${row?.rank ?? rowIndex + 1} without Steam identity`
+                );
+                continue;
             }
 
             const avatarUrl = row.discordAvatar ?? null;
@@ -233,7 +239,12 @@ async function refreshLeaderboards(db, sources) {
         }
     }
 
-    const updatedSources = successful.map(({ source }) => source.key);
+    const updatedSources = successful
+        .map(({ source }) => source.key)
+        .filter(source => !invalidSources.has(source));
+    for (const source of invalidSources) {
+        if (!failedSources.includes(source)) failedSources.push(source);
+    }
     const playerRows = [...players.values()];
     const leaderboardRows = [...leaderboard.values()];
     await db.upsertLeaderboardSnapshot(playerRows, leaderboardRows, updatedSources);
