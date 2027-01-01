@@ -1,6 +1,6 @@
 const API_BASE_URL = 'https://api.nerfofficial.org/';
-const LEADERBOARD_LIMIT = 300_000;
-const REFRESH_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const LEADERBOARD_LIMIT = 500;
+const REFRESH_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
 const SOURCES = [
     { key: 'kills', path: `api/leaderboards/kills/?type=all_time&limit=${LEADERBOARD_LIMIT}` },
@@ -14,11 +14,7 @@ const SOURCES = [
 ];
 const STEAM_NAME_SOURCE_PRIORITY = new Map([
     ['kills', 0],
-    ['monthly_kills', 1],
-    ['nesting', 2],
-    ['playtime', 3],
-    ['weekly_nesting', 4],
-    ['weekly_playtime', 5]
+    ['monthly_kills', 1]
 ]);
 
 let refreshInProgress = null;
@@ -111,10 +107,11 @@ async function refreshLeaderboards(db, sources) {
 
     const discordPlayers = new Map();
     for (const { source, rows } of successful) {
-        if (source.key !== 'meat' && source.key !== 'bones') continue;
+        if (source.key === 'kills' || source.key === 'monthly_kills') continue;
         for (const row of rows) {
             const discordName = row.playerName;
-            const discordId = normalizeId(row.discordId);
+            const discordId = normalizeId(row.discordId)
+                || getDiscordIdFromAvatar(row.discordAvatar);
             if (!discordId || !discordName) continue;
             const player = discordPlayers.get(discordId) ?? {};
             player.discord_id = discordId;
@@ -133,12 +130,13 @@ async function refreshLeaderboards(db, sources) {
         for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
             const row = rows[rowIndex];
             if (source.key === 'meat' || source.key === 'bones') continue;
-            const steamName = row?.playerName;
+            const playerName = row?.playerName;
             const steamId = normalizeId(row?.steamId);
-            if (!steamId || typeof steamName !== 'string' || !steamName.trim()) {
+            if (!steamId || typeof playerName !== 'string' || !playerName.trim()) {
                 invalidSources.add(source.key);
                 console.error(
-                    `[Nerf API] Skipping ${source.key} leaderboard row ${row?.rank ?? rowIndex + 1} without Steam identity`
+                    `[Nerf API] Skipping ${source.key} leaderboard row `
+                    + `${row?.rank ?? rowIndex + 1} without a player ID or name`
                 );
                 continue;
             }
@@ -151,7 +149,7 @@ async function refreshLeaderboards(db, sources) {
             const existingPriority = steamNameSourcePriority.get(steamId);
             if (sourcePriority !== undefined &&
                 (existingPriority === undefined || sourcePriority < existingPriority)) {
-                player.steam_name = steamName;
+                player.steam_name = playerName;
                 steamNameSourcePriority.set(steamId, sourcePriority);
             }
             player.discord_id = discordId ?? player.discord_id ?? null;
@@ -221,12 +219,39 @@ async function refreshLeaderboards(db, sources) {
         leaderboard.set(player.steam_id, { steam_id: player.steam_id, discord_id: player.discord_id });
     }
 
+    const playersWithoutSteamNames = [...players.values()].filter(player => !player.steam_name);
+    if (playersWithoutSteamNames.length > 0) {
+        const existingSteamPlayers = await db.getPlayersBySteamIds(
+            playersWithoutSteamNames.map(player => player.steam_id)
+        );
+        for (const existingPlayer of existingSteamPlayers) {
+            const player = players.get(existingPlayer.steam_id);
+            player.steam_name = existingPlayer.steam_name;
+            player.discord_id = player.discord_id ?? existingPlayer.discord_id;
+            player.discord_name = player.discord_name ?? existingPlayer.discord_name;
+            player.discord_avatar_url = player.discord_avatar_url ?? existingPlayer.discord_avatar_url;
+        }
+    }
+
+    const validSteamIds = new Set();
+    for (const [steamId, player] of players) {
+        if (player.steam_name) {
+            validSteamIds.add(steamId);
+        } else {
+            console.warn(
+                `[Nerf API] Skipping leaderboard data for ${steamId}: no Steam name is available.`
+            );
+            players.delete(steamId);
+            leaderboard.delete(steamId);
+        }
+    }
+
     for (const { source, rows } of successful) {
         if (source.key !== 'meat' && source.key !== 'bones') continue;
         for (const row of rows) {
             const discordId = normalizeId(row.discordId);
             const steamId = steamIdByDiscordId.get(discordId);
-            if (!steamId) continue;
+            if (!steamId || !validSteamIds.has(steamId)) continue;
 
             const entry = leaderboard.get(steamId);
             if (source.key === 'meat') {
@@ -312,9 +337,30 @@ async function refreshDatabase(db, sourceKey) {
     }
 }
 
+function startScheduledRefresh(db) {
+    const refresh = () => {
+        if (refreshInProgress) return;
+        refreshDatabase(db).catch(error => {
+            console.error('[Nerf API] Scheduled refresh failed:', error);
+        });
+    };
+
+    const scheduleNextRefresh = () => {
+        const delay = REFRESH_INTERVAL_MS - (Date.now() % REFRESH_INTERVAL_MS);
+        setTimeout(() => {
+            scheduleNextRefresh();
+            refresh();
+        }, delay);
+    };
+
+    refresh();
+    scheduleNextRefresh();
+}
+
 module.exports = {
     getDiscordIdFromAvatar,
     fetchPopulationCounts,
     refreshIfStale,
-    refreshDatabase
+    refreshDatabase,
+    startScheduledRefresh
 };

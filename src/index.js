@@ -26,6 +26,7 @@ client.once('clientReady', async () => {
     await db.init();
     client.db = db;
     startEngagementSampling(db);
+    NerfApi.startScheduledRefresh(db);
 
     console.log(`[Bot] Logged in as: "${client.user.tag}"`);
 });

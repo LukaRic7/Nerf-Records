@@ -169,6 +169,17 @@ class DatabaseManager {
                 weekly_playtime_rank INTEGER,
                 meat_rank INTEGER,
                 bones_rank INTEGER,
+                kills_stale INTEGER NOT NULL DEFAULT 0 CHECK (kills_stale IN (0, 1)),
+                nesting_stale INTEGER NOT NULL DEFAULT 0 CHECK (nesting_stale IN (0, 1)),
+                playtime_stale INTEGER NOT NULL DEFAULT 0 CHECK (playtime_stale IN (0, 1)),
+                monthly_kills_stale INTEGER NOT NULL DEFAULT 0
+                    CHECK (monthly_kills_stale IN (0, 1)),
+                weekly_nesting_stale INTEGER NOT NULL DEFAULT 0
+                    CHECK (weekly_nesting_stale IN (0, 1)),
+                weekly_playtime_stale INTEGER NOT NULL DEFAULT 0
+                    CHECK (weekly_playtime_stale IN (0, 1)),
+                meat_stale INTEGER NOT NULL DEFAULT 0 CHECK (meat_stale IN (0, 1)),
+                bones_stale INTEGER NOT NULL DEFAULT 0 CHECK (bones_stale IN (0, 1)),
                 
                 FOREIGN KEY (steam_id)
                     REFERENCES players(steam_id)
@@ -261,7 +272,18 @@ class DatabaseManager {
                 + 'CHECK (weekly_playtime_minutes >= 0)',
             weekly_playtime_rank: 'INTEGER',
             meat_rank: 'INTEGER',
-            bones_rank: 'INTEGER'
+            bones_rank: 'INTEGER',
+            kills_stale: 'INTEGER NOT NULL DEFAULT 0 CHECK (kills_stale IN (0, 1))',
+            nesting_stale: 'INTEGER NOT NULL DEFAULT 0 CHECK (nesting_stale IN (0, 1))',
+            playtime_stale: 'INTEGER NOT NULL DEFAULT 0 CHECK (playtime_stale IN (0, 1))',
+            monthly_kills_stale: 'INTEGER NOT NULL DEFAULT 0 '
+                + 'CHECK (monthly_kills_stale IN (0, 1))',
+            weekly_nesting_stale: 'INTEGER NOT NULL DEFAULT 0 '
+                + 'CHECK (weekly_nesting_stale IN (0, 1))',
+            weekly_playtime_stale: 'INTEGER NOT NULL DEFAULT 0 '
+                + 'CHECK (weekly_playtime_stale IN (0, 1))',
+            meat_stale: 'INTEGER NOT NULL DEFAULT 0 CHECK (meat_stale IN (0, 1))',
+            bones_stale: 'INTEGER NOT NULL DEFAULT 0 CHECK (bones_stale IN (0, 1))'
         };
         for (const [column, definition] of Object.entries(leaderboardMigrations)) {
             if (!leaderboardColumns.some(existing => existing.name === column)) {
@@ -675,73 +697,86 @@ class DatabaseManager {
         try {
             const skippedLeaderboardSteamIds = new Set();
 
-            const sourceClearing = {
-                monthly_kills: {
-                    fields: [
-                        'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths',
-                        'monthly_favorite_dino', 'monthly_kills_rank'
+            const sourceFreshness = {
+                kills: {
+                    entryFields: ['kills', 'kd_ratio', 'deaths', 'favorite_dino', 'kills_rank'],
+                    rankField: 'kills_rank',
+                    staleField: 'kills_stale'
+                },
+                nesting: {
+                    entryFields: [
+                        'babies', 'nest_points', 'most_nested_dino',
+                        'most_nested_count', 'nesting_rank'
                     ],
+                    rankField: 'nesting_rank',
+                    staleField: 'nesting_stale'
+                },
+                playtime: {
+                    entryFields: ['playtime_minutes', 'playtime_rank'],
+                    rankField: 'playtime_rank',
+                    staleField: 'playtime_stale'
+                },
+                monthly_kills: {
                     entryFields: [
                         'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths',
                         'monthly_favorite_dino', 'monthly_kills_rank'
                     ],
-                    timestampFields: [
-                        'monthly_updated_at', 'monthly_kills_updated_at'
-                    ]
+                    rankField: 'monthly_kills_rank',
+                    staleField: 'monthly_kills_stale'
                 },
                 weekly_nesting: {
-                    fields: [
-                        'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
-                        'weekly_most_nested_count', 'weekly_nesting_rank'
-                    ],
                     entryFields: [
                         'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
                         'weekly_most_nested_count', 'weekly_nesting_rank'
                     ],
-                    timestampFields: ['weekly_nesting_updated_at']
+                    rankField: 'weekly_nesting_rank',
+                    staleField: 'weekly_nesting_stale'
                 },
                 weekly_playtime: {
-                    fields: ['weekly_playtime_minutes', 'weekly_playtime_rank'],
                     entryFields: ['weekly_playtime_minutes', 'weekly_playtime_rank'],
-                    timestampFields: ['weekly_playtime_updated_at']
+                    rankField: 'weekly_playtime_rank',
+                    staleField: 'weekly_playtime_stale'
+                },
+                meat: {
+                    entryFields: ['meat', 'meat_rank'],
+                    rankField: 'meat_rank',
+                    staleField: 'meat_stale'
+                },
+                bones: {
+                    entryFields: ['bones', 'bones_rank'],
+                    rankField: 'bones_rank',
+                    staleField: 'bones_stale'
                 }
             };
 
             for (const source of updatedSources) {
-                const clearing = sourceClearing[source];
-                if (!clearing) continue;
+                const freshness = sourceFreshness[source];
+                if (!freshness) continue;
 
                 const returnedSteamIds = new Set(entries
-                    .filter(entry => clearing.entryFields.some(field =>
+                    .filter(entry => freshness.entryFields.some(field =>
                         Object.prototype.hasOwnProperty.call(entry, field)
                     ))
                     .map(entry => String(entry.steam_id)));
 
-                const assignments = [
-                    ...clearing.fields.map(field => {
-                        if (field === 'monthly_favorite_dino' ||
-                            field === 'weekly_most_nested_dino' ||
-                            field.endsWith('_kd_ratio')) {
-                            return `"${field}" = NULL`;
-                        }
-                        if (field === 'monthly_kills_rank' || field === 'weekly_nesting_rank' ||
-                            field === 'weekly_playtime_rank') {
-                            return `"${field}" = NULL`;
-                        }
-                        return `"${field}" = 0`;
-                    }),
-                    ...clearing.timestampFields.map(field => `"${field}" = NULL`)
-                ];
-
                 if (returnedSteamIds.size === 0) {
                     await this.db.run(
-                        `UPDATE leaderboard SET ${assignments.join(', ')}`
+                        `UPDATE leaderboard SET "${freshness.staleField}" = `
+                        + `CASE WHEN "${freshness.rankField}" IS NOT NULL THEN 1 `
+                        + `ELSE "${freshness.staleField}" END`
                     );
                 } else {
                     const placeholders = [...returnedSteamIds].map(() => '?').join(', ');
                     await this.db.run(
-                        `UPDATE leaderboard SET ${assignments.join(', ')} `
+                        `UPDATE leaderboard SET "${freshness.staleField}" = `
+                        + `CASE WHEN "${freshness.rankField}" IS NOT NULL THEN 1 `
+                        + `ELSE "${freshness.staleField}" END `
                         + `WHERE steam_id NOT IN (${placeholders})`,
+                        [...returnedSteamIds]
+                    );
+                    await this.db.run(
+                        `UPDATE leaderboard SET "${freshness.staleField}" = 0 `
+                        + `WHERE steam_id IN (${placeholders})`,
                         [...returnedSteamIds]
                     );
                 }
@@ -900,6 +935,23 @@ class DatabaseManager {
                 SELECT *
                 FROM players
                 WHERE discord_id IN (${batch.map(() => '?').join(', ')})
+            `, batch));
+        }
+        return players;
+    }
+
+    async getPlayersBySteamIds(steamIds) {
+        if (!Array.isArray(steamIds)) {
+            throw new Error('steamIds must be an array');
+        }
+        const players = [];
+        for (let index = 0; index < steamIds.length; index += 500) {
+            const batch = [...new Set(steamIds.slice(index, index + 500).map(String))];
+            if (batch.length === 0) continue;
+            players.push(...await this.db.all(`
+                SELECT *
+                FROM players
+                WHERE steam_id IN (${batch.map(() => '?').join(', ')})
             `, batch));
         }
         return players;

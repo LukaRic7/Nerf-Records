@@ -7,7 +7,6 @@ const {
     ButtonStyle,
     MessageFlags
 } = require('discord.js');
-const NerfApi = require('../utils/nerf_api.js');
 const { createJournalEmbed } = require('../utils/journal_embed.js');
 const { addDatabaseFooter } = require('../utils/database_footer.js');
 
@@ -19,7 +18,7 @@ function formatPlayerButtonLabel(player) {
     const prefix = `D: ${shortenedDiscordName} | S: `;
     const totalPlaytimeHours = Math.floor(Number(player.playtime_minutes ?? 0) / 60)
         .toLocaleString('en-US');
-    const playtimeSuffix = ` | PT: ${totalPlaytimeHours}h`;
+    const playtimeSuffix = ` | PT: ${totalPlaytimeHours}h${player.playtime_stale ? '?' : ''}`;
     const availableSteamNameLength = 80 - prefix.length - playtimeSuffix.length;
     const steamName = player.steam_name.length > availableSteamNameLength
         ? `${player.steam_name.slice(0, availableSteamNameLength - 3)}...`
@@ -47,7 +46,6 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply();
         const db = interaction.client.db;
-        await NerfApi.refreshIfStale(db);
 
         const identifier = interaction.options.getString('player_name', true).trim();
         const exactMatches = await db.getPlayersByIdentifier(identifier);

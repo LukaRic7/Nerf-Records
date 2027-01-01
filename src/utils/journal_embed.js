@@ -20,12 +20,13 @@ function formatNumber(value) {
     return Number(value ?? 0).toLocaleString('en-US');
 }
 
-function rankValue(rank, value, suffix, kdRatio) {
-    if (rank === null || rank === undefined) return '**#-** → Not ranked';
+function rankValue(rank, value, suffix, kdRatio, stale) {
+    const staleMarker = stale ? ' ?' : '';
+    if (rank === null || rank === undefined) return `**#-** → Not ranked${staleMarker}`;
     const ratioText = kdRatio !== null && kdRatio !== undefined
         ? ` (${Number(kdRatio).toFixed(2)} kdr)`
         : '';
-    return `**#${formatNumber(rank)}** → ${formatNumber(value)} ${suffix}${ratioText}`;
+    return `**#${formatNumber(rank)}** → ${formatNumber(value)} ${suffix}${ratioText}${staleMarker}`;
 }
 
 async function createJournalEmbed(db, player, identifier) {
@@ -74,13 +75,17 @@ async function createJournalEmbed(db, player, identifier) {
             {
                 name: '🔪  All-time Kills',
                 value: rankValue(
-                    leaderboard?.kills_rank, leaderboard?.kills, 'Kills', leaderboard?.kd_ratio
+                    leaderboard?.kills_rank, leaderboard?.kills, 'Kills',
+                    leaderboard?.kd_ratio, leaderboard?.kills_stale
                 ),
                 inline: true
             },
             {
                 name: '🪹  All-time Nests',
-                value: rankValue(leaderboard?.nesting_rank, leaderboard?.babies, 'Babies'),
+                value: rankValue(
+                    leaderboard?.nesting_rank, leaderboard?.babies, 'Babies',
+                    null, leaderboard?.nesting_stale
+                ),
                 inline: true
             },
             {
@@ -88,7 +93,9 @@ async function createJournalEmbed(db, player, identifier) {
                 value: rankValue(
                     leaderboard?.playtime_rank,
                     leaderboard ? Math.floor(leaderboard.playtime_minutes / 60) : 0,
-                    'Hours'
+                    'Hours',
+                    null,
+                    leaderboard?.playtime_stale
                 ),
                 inline: true
             },
@@ -96,14 +103,15 @@ async function createJournalEmbed(db, player, identifier) {
                 name: '🔪  Monthly Kills',
                 value: rankValue(
                     leaderboard?.monthly_kills_rank, leaderboard?.monthly_kills, 'Kills',
-                    leaderboard?.monthly_kd_ratio
+                    leaderboard?.monthly_kd_ratio, leaderboard?.monthly_kills_stale
                 ),
                 inline: true
             },
             {
                 name: '🪹  Weekly Nests',
                 value: rankValue(
-                    leaderboard?.weekly_nesting_rank, leaderboard?.weekly_babies, 'Babies'
+                    leaderboard?.weekly_nesting_rank, leaderboard?.weekly_babies, 'Babies',
+                    null, leaderboard?.weekly_nesting_stale
                 ),
                 inline: true
             },
@@ -112,18 +120,26 @@ async function createJournalEmbed(db, player, identifier) {
                 value: rankValue(
                     leaderboard?.weekly_playtime_rank,
                     leaderboard ? Math.floor(leaderboard.weekly_playtime_minutes / 60) : 0,
-                    'Hours'
+                    'Hours',
+                    null,
+                    leaderboard?.weekly_playtime_stale
                 ),
                 inline: true
             },
             {
                 name: '🥩 Meat',
-                value: rankValue(leaderboard?.meat_rank, leaderboard?.meat, 'Meat'),
+                value: rankValue(
+                    leaderboard?.meat_rank, leaderboard?.meat, 'Meat',
+                    null, leaderboard?.meat_stale
+                ),
                 inline: true
             },
             {
                 name: '🦴 Bones',
-                value: rankValue(leaderboard?.bones_rank, leaderboard?.bones, 'Bones'),
+                value: rankValue(
+                    leaderboard?.bones_rank, leaderboard?.bones, 'Bones',
+                    null, leaderboard?.bones_stale
+                ),
                 inline: true
             }
         );

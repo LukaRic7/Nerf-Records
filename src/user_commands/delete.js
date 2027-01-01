@@ -4,7 +4,6 @@ const {
     EmbedBuilder,
     MessageFlags
 } = require('discord.js');
-const NerfApi = require('../utils/nerf_api.js');
 const { addDatabaseFooter } = require('../utils/database_footer.js');
 
 function parseJournalTimestamp(value) {
@@ -53,7 +52,6 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const db = interaction.client.db;
-        await NerfApi.refreshIfStale(db);
 
         const playerName = interaction.options.getString('player_name', true).trim();
         let createdAt;
