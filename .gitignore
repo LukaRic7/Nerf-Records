@@ -1,5 +1,5 @@
 env.js
-test/
+tests/
 
 # Logs
 logs
