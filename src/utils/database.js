@@ -700,7 +700,6 @@ class DatabaseManager {
             const sourceFreshness = {
                 kills: {
                     entryFields: ['kills', 'kd_ratio', 'deaths', 'favorite_dino', 'kills_rank'],
-                    rankField: 'kills_rank',
                     staleField: 'kills_stale'
                 },
                 nesting: {
@@ -708,12 +707,10 @@ class DatabaseManager {
                         'babies', 'nest_points', 'most_nested_dino',
                         'most_nested_count', 'nesting_rank'
                     ],
-                    rankField: 'nesting_rank',
                     staleField: 'nesting_stale'
                 },
                 playtime: {
                     entryFields: ['playtime_minutes', 'playtime_rank'],
-                    rankField: 'playtime_rank',
                     staleField: 'playtime_stale'
                 },
                 monthly_kills: {
@@ -721,7 +718,6 @@ class DatabaseManager {
                         'monthly_kills', 'monthly_kd_ratio', 'monthly_deaths',
                         'monthly_favorite_dino', 'monthly_kills_rank'
                     ],
-                    rankField: 'monthly_kills_rank',
                     staleField: 'monthly_kills_stale'
                 },
                 weekly_nesting: {
@@ -729,22 +725,18 @@ class DatabaseManager {
                         'weekly_babies', 'weekly_nest_points', 'weekly_most_nested_dino',
                         'weekly_most_nested_count', 'weekly_nesting_rank'
                     ],
-                    rankField: 'weekly_nesting_rank',
                     staleField: 'weekly_nesting_stale'
                 },
                 weekly_playtime: {
                     entryFields: ['weekly_playtime_minutes', 'weekly_playtime_rank'],
-                    rankField: 'weekly_playtime_rank',
                     staleField: 'weekly_playtime_stale'
                 },
                 meat: {
                     entryFields: ['meat', 'meat_rank'],
-                    rankField: 'meat_rank',
                     staleField: 'meat_stale'
                 },
                 bones: {
                     entryFields: ['bones', 'bones_rank'],
-                    rankField: 'bones_rank',
                     staleField: 'bones_stale'
                 }
             };
@@ -761,16 +753,12 @@ class DatabaseManager {
 
                 if (returnedSteamIds.size === 0) {
                     await this.db.run(
-                        `UPDATE leaderboard SET "${freshness.staleField}" = `
-                        + `CASE WHEN "${freshness.rankField}" IS NOT NULL THEN 1 `
-                        + `ELSE "${freshness.staleField}" END`
+                        `UPDATE leaderboard SET "${freshness.staleField}" = 1`
                     );
                 } else {
                     const placeholders = [...returnedSteamIds].map(() => '?').join(', ');
                     await this.db.run(
-                        `UPDATE leaderboard SET "${freshness.staleField}" = `
-                        + `CASE WHEN "${freshness.rankField}" IS NOT NULL THEN 1 `
-                        + `ELSE "${freshness.staleField}" END `
+                        `UPDATE leaderboard SET "${freshness.staleField}" = 1 `
                         + `WHERE steam_id NOT IN (${placeholders})`,
                         [...returnedSteamIds]
                     );
@@ -906,7 +894,8 @@ class DatabaseManager {
         }
         const value = identifier.trim();
         const byId = await this.db.all(`
-            SELECT p.*, COALESCE(l.playtime_minutes, 0) AS playtime_minutes
+            SELECT p.*, COALESCE(l.playtime_minutes, 0) AS playtime_minutes,
+                COALESCE(l.kills_stale, 0) AS kills_stale
             FROM players p
             LEFT JOIN leaderboard l ON l.steam_id = p.steam_id
             WHERE p.steam_id = ? OR p.discord_id = ?
@@ -914,7 +903,8 @@ class DatabaseManager {
         if (byId.length > 0) return byId;
 
         return this.db.all(`
-            SELECT p.*, COALESCE(l.playtime_minutes, 0) AS playtime_minutes
+            SELECT p.*, COALESCE(l.playtime_minutes, 0) AS playtime_minutes,
+                COALESCE(l.kills_stale, 0) AS kills_stale
             FROM players p
             LEFT JOIN leaderboard l ON l.steam_id = p.steam_id
             WHERE p.steam_name = ? COLLATE NOCASE
@@ -966,7 +956,8 @@ class DatabaseManager {
 
         const rows = await this.db.all(`
             SELECT p.steam_id, p.steam_name, p.discord_id, p.discord_name,
-                COALESCE(l.playtime_minutes, 0) AS playtime_minutes
+                COALESCE(l.playtime_minutes, 0) AS playtime_minutes,
+                COALESCE(l.kills_stale, 0) AS kills_stale
             FROM players p
             LEFT JOIN leaderboard l ON l.steam_id = p.steam_id
             WHERE TRIM(p.steam_name) <> ''

@@ -63,7 +63,8 @@ async function createJournalEmbed(db, player, identifier) {
     const embed = new EmbedBuilder()
         .setColor(0x00ff00)
         .setAuthor({
-            name: `${displayName}${player?.discord_name ? ` / ${player.discord_name}` : ''}`,
+            name: `${displayName}${leaderboard?.kills_stale ? '?' : ''}`
+                + `${player?.discord_name ? ` / ${player.discord_name}` : ''}`,
             ...(player?.discord_avatar_url ? { iconURL: player.discord_avatar_url } : {})
         })
         .setDescription(

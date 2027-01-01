@@ -125,7 +125,6 @@ async function refreshLeaderboards(db, sources) {
     const leaderboard = new Map();
     const steamIdByDiscordId = new Map();
     const steamNameSourcePriority = new Map();
-    const invalidSources = new Set();
     for (const { source, rows } of successful) {
         for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
             const row = rows[rowIndex];
@@ -133,7 +132,6 @@ async function refreshLeaderboards(db, sources) {
             const playerName = row?.playerName;
             const steamId = normalizeId(row?.steamId);
             if (!steamId || typeof playerName !== 'string' || !playerName.trim()) {
-                invalidSources.add(source.key);
                 console.error(
                     `[Nerf API] Skipping ${source.key} leaderboard row `
                     + `${row?.rank ?? rowIndex + 1} without a player ID or name`
@@ -264,12 +262,7 @@ async function refreshLeaderboards(db, sources) {
         }
     }
 
-    const updatedSources = successful
-        .map(({ source }) => source.key)
-        .filter(source => !invalidSources.has(source));
-    for (const source of invalidSources) {
-        if (!failedSources.includes(source)) failedSources.push(source);
-    }
+    const updatedSources = successful.map(({ source }) => source.key);
     const playerRows = [...players.values()];
     const leaderboardRows = [...leaderboard.values()];
     await db.upsertLeaderboardSnapshot(playerRows, leaderboardRows, updatedSources);

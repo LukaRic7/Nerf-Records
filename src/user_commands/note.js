@@ -19,11 +19,13 @@ function formatPlayerButtonLabel(player) {
     const totalPlaytimeHours = Math.floor(Number(player.playtime_minutes ?? 0) / 60)
         .toLocaleString('en-US');
     const playtimeSuffix = ` | PT: ${totalPlaytimeHours}h${player.playtime_stale ? '?' : ''}`;
-    const availableSteamNameLength = 80 - prefix.length - playtimeSuffix.length;
+    const staleNameSuffix = player.kills_stale ? '?' : '';
+    const availableSteamNameLength = 80 - prefix.length
+        - playtimeSuffix.length - staleNameSuffix.length;
     const steamName = player.steam_name.length > availableSteamNameLength
         ? `${player.steam_name.slice(0, availableSteamNameLength - 3)}...`
         : player.steam_name;
-    return `${prefix}${steamName}${playtimeSuffix}`;
+    return `${prefix}${steamName}${staleNameSuffix}${playtimeSuffix}`;
 }
 
 async function addAndShowJournal(interaction, db, player, playerName, note, isGood) {
